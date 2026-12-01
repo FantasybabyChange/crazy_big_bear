@@ -1,10 +1,10 @@
 # 风格圣经（唯一事实源）
 
-更新：2026-12-01　参考作品：Terraria 的像素表面质感。
+更新：2026-12-03　参考作品：Terraria 的像素表面质感。
 禁止：圆润可爱矢量风、渐变、软阴影、模糊、emoji、高饱和糖果色。
 
 改任何美术/音频/UI 前先读本文件。新颜色必须先入下方 token 表再进代码。
-代码色板收敛（palette.ts + CSS 变量）尚未做，目前 bearDraw.ts / scenes.ts / style.css 三处手工与本表对齐。
+代码色板收敛（palette.ts + CSS 变量）尚未做，目前 bearDraw.ts / scenes.ts / style.css 三处手工与本表对齐；Cocos 侧收敛在 `bear_cocos/assets/scripts/view/Ui.ts` 的 T token 表。
 
 ## 像素规格
 
@@ -13,6 +13,7 @@
 - 关闭平滑：ctx.imageSmoothingEnabled=false；canvas CSS image-rendering: pixelated
 - 场景网格：P=4，画布 420×320 → 105×80 格；地平线 GROUND_Y=16（64px），其下整片为战场地面
 - 新精灵流程：写字符图 → 补调色板 → 跑 tests 的 sprites 组（校验 16 行×16 字符、字符都在调色板内）
+- **Cocos 侧（已落地）**：`tools/export-sprites.mjs` 导出 12 张 16×16 PNG 到 `bear_cocos/assets/resources/sprites/`；meta 必须 `filterMode` point（min/mag/mip 全 nearest）+ **`trimType:none`**（trimX/Y=0、width/height=raw、offset 0、vertices 重算）+ **`packable:false`**（防动态图集渗色）。默认 auto trim 会裁透明边导致尺寸/锚点漂移。运行时再 `setFilters(NEAREST,NEAREST)` 双保险。改精灵后重跑导出 + `npm run assets:cocos` + `npm run check:cocos`。
 
 ## UI 色板 token
 
@@ -70,6 +71,8 @@
 
 圆角 ≤6px（按钮 4、卡片 6）；硬阴影 0 3px 0 深色，按下 translateY(2px) 阴影减到 1px；描边 2-3px solid 深色；不用渐变与模糊。
 
+Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位**或 **Label 描边（outline）**替代；圆角用 Graphics roundRect 或直角+描边近似；按下反馈用 Button `Transition.SCALE`（target 必须设背景子节点，设自身会 touchCancel）。token 表 T 与本文件色板逐项对齐，新颜色先入本表再进 T。
+
 ## 音频规格
 
 芯片音乐，`core/music.ts` 程序生成 12 loops + `preview/audio.ts` WebAudio 播放（M1 已落地）：
@@ -80,7 +83,12 @@
 - 总线 0.6 / 音乐 bus 0.22 / 音效 bus 0.5；静音存 save.muted，音乐/音效分离存 preview 独立键
 - 音效表：hit/crit（noise+square 下滑）、heal（三连 sine 上行）、shield（双 triangle）、skill（square 上滑）、death（noise+sine 下滑）、win/lose（四音阶）、coin（双高音 square）、click
 
-移植微信时 WebAudio 不可用：core/music 生成器保留，离线渲染各 loop 成 wav/ogg 素材用 AudioSource 播，规格不变。
+**Cocos/微信侧已落地 mp3**（原 wav/ogg 计划作废）：`tools/export-audio.mjs` 离线渲染 + lamejs 编码，32 clip 共 1493KB 入 `bear_cocos/assets/resources/audio/`，AudioSource 播放，规格不变。
+
+- 12 calm loop（10 biome + boss + title）64kbps，命名 `forest.mp3` / `boss.mp3` / `title.mp3`
+- 10 battle 变体 48kbps，命名 `forest_battle.mp3`（boss/title 无 battle 变体）
+- 10 音效 64kbps，命名 `sfx_hit.mp3` / `sfx_crit.mp3` / `sfx_heal.mp3` / `sfx_shield.mp3` / `sfx_skill.mp3` / `sfx_death.mp3` / `sfx_win.mp3` / `sfx_lose.mp3` / `sfx_coin.mp3` / `sfx_click.mp3`
+- 原 WAV 方案 5.5MB 超微信主包 4MB，故改 mp3。core/music 生成器保留为真源，改音乐后重跑 `npm run audio:cocos` + `npm run check:cocos`。
 
 ## 文案
 

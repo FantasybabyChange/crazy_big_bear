@@ -1,0 +1,305 @@
+# Cocos 移植实施记录与构建指南
+
+状态：代码移植已完成，静态验证全绿；待用户在 Cocos 中构建微信小游戏验证　更新：2026-12-03
+目标：微信小游戏首发 → Web/H5 → Steam → 移动端。引擎 Cocos Creator 3.8.8 + TypeScript。
+本文记录已落地的移植实现与剩余构建步骤；H5 现状代码参考见 TECH.md，范围见 GDD.md，决策见 DECISIONS.md。
+
+**本机未装 Cocos Creator / 微信开发者工具 / ffmpeg**，因此端到端运行验证无法在此完成。已用「静态结构校验 + cc 类型桩真类型检查」替代（见第 6 节），最终构建必须在用户的 Cocos 里跑。
+
+## 0. 前提与准备（用户侧，未完成）
+
+- 工具：Cocos Creator 3.8.8、微信开发者工具（稳定版）。Node 已有 v22.12.0。
+- 账号：mp.weixin.qq.com 注册微信小游戏账号（个人主体），拿到 AppID。当前工程根 `project.config.json` 里是 `wxd1001b264cb4f3a2`。
+- 资质：体验版免审核免资质，朋友扫码试玩；正式上线免费个人主体通常需软著 + 自审自查报告（以微信后台游戏类目要求为准）；含内购需企业主体 + 版号，本项目不做。
+- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1604KB**（音频 1493KB + 精灵 2KB + 数据 10KB + 代码 100KB），裁剪引擎后主包可容纳。
+
+## 1. 总体策略（已执行）
+
+- core/data 纯 TS+JSON **零改动**搬入；platform 仅新增 wx 适配器；preview 整体重写为 Cocos 组件（业务逻辑不沉进渲染层）。
+- 渲染保留「程序生成像素」路线，但**改为离线导出 PNG**（而非运行时烘焙 Texture2D）：12 张 16×16 PNG 走 `resources.load`，point 过滤 + trimType none 保像素锐利。
+- 场景背景用 **Graphics 矢量重绘**移植 `scenes.ts`（非 TiledMap、非动态纹理），10 biome + 环境动效在 `update(dt)` 里推进。
+- UI **全代码驱动**（无 Prefab）：`Ui.ts` 提供节点工厂 + UiKit，`GameManager.ts` 在 `onLoad` 里搭建整棵 UI 树。
+- 设计分辨率 1280×720 横屏，SHOW_ALL letterbox（`fitWidth:false, fitHeight:false`），与 H5 固定舞台同构图。
+- core 单测（41 个）继续在 Cocos 外用 vitest 跑，逻辑迁移不丢测试。
+
+## 2. 模块映射（实际落地）
+
+| H5 现状 | Cocos 落地文件 | 状态 |
+|---|---|---|
+| core/*.ts（types/battle/growth/save/collection/rng/music/loader） | `assets/core/*`（8 文件，与根 core 逐字一致） | 已完成，零改动 |
+| data/*.json | `assets/resources/data/{bears,enemies,stages,story}.json` | 已完成，`resources.load` JsonAsset |
+| platform/storage.ts | `assets/scripts/platform/storage.ts`（StorageAdapter + LocalStorageAdapter + WxStorageAdapter + createStorage 自动检测） | 已完成 |
+| preview/bearDraw.ts SPRITES | `tools/export-sprites.mjs` → `assets/resources/sprites/*.png`（12 张） | 已完成 |
+| preview/scenes.ts drawScene | `assets/scripts/view/Background.ts`（Graphics，10 biome + 云/粒子 update） | 已完成 |
+| preview/battleView.ts | `assets/scripts/view/BattleView.ts`（513 行，事件流回放 + 顿帧/震屏/溶解/fx/横幅） | 已完成 |
+| preview/audio.ts | `assets/scripts/game/AudioMgr.ts`（32 clip，setScene/分离开关/总静音） | 已完成 |
+| preview/ui.ts 各 export | `assets/scripts/view/Ui.ts`（T token 表 + 节点工厂 + UiKit：toast/modal/nameInput/detail/dialogue） | 已完成 |
+| preview/main.ts | `assets/scripts/game/GameManager.ts`（约 640 行，boot/farm/challenge 全循环 + 四屏面板） | 已完成 |
+| style.css | `Ui.ts` 的 T token 表（引 STYLE.md），Label 描边替代 CSS 硬阴影 | 已完成 |
+| index.html | `assets/main.scene`（20 对象：SceneAsset/Scene/Canvas/Camera/GameRoot+GameManager/SceneGlobals） | 已完成 |
+| 微信 API 类型 | `assets/scripts/wx.d.ts`（最小声明） | 已完成 |
+
+### 工程结构
+
+```
+bear_cocos/
+  assets/
+    main.scene            唯一场景（构建时 Start Scene）
+    core/                 8 个纯 TS，与根 core 一致，禁止 import cc/DOM
+    resources/
+      audio/              32 mp3（12 calm + 10 battle 变体 + 10 sfx）
+      data/               4 JSON
+      sprites/            12 PNG 16×16
+    scripts/
+      game/GameManager.ts 主控制器（uuid e1cec663-cf8e-4536-ba57-a016e28cd30f）
+      game/AudioMgr.ts    音频
+      view/Ui.ts          UI 工厂 + UiKit
+      view/Background.ts  场景背景
+      view/BattleView.ts  战斗回放
+      platform/storage.ts 存储适配
+      wx.d.ts             微信 API 最小声明
+  settings/v2/packages/
+    project.json          designResolution 1280×720 SHOW_ALL
+    engine.json           模块裁剪
+  tsconfig.json           target ES2019 / experimentalDecorators / skipLibCheck
+```
+
+### 场景装配（main.scene）
+
+`SceneAsset → Scene → Canvas`（UITransform 1280×720 + `cc.Canvas` + `cc.Widget` alignFlags 45 / alignMode 2）→ 两个子节点：
+
+- `Camera`：正交，`_orthoHeight` 360，`_clearFlags` 7，`_visibility` 1108344832（UI_2D），`_lpos.z` 1000。
+- `GameRoot`：UITransform 1280×720 + GameManager 组件。所有 UI 由 GameManager 在 `onLoad` 里挂到 GameRoot 下。
+
+`SceneGlobals` 下 8 个环境子对象用最小信息（如 `{"__type__":"cc.AmbientInfo"}`），靠类默认值填充。
+
+### 布局坐标（1280×720，中心原点）
+
+| 区块 | 尺寸 | 位置 |
+|---|---|---|
+| bgDeep | 1280×720 | (0,0) |
+| topbar | 1280×48 | y=336；title x=-540 w200 LEFT / gold x=-300 w180 / stage x=-60 w400 / mute 120×36 x=560 / ink 2px y=-24 |
+| battleFrame（ink 描边） | 944×620 | (-170,4) |
+| battleView | 940×616 | (-170,4) |
+| battleBar | 940×56 | (-170,-332)；chip 250×40 x=-330 双层描边=熊色 / status w260 x=-70 LEFT / speed 100×40 x=150 / challenge 250×40 x=330 primary |
+| panel | 340×672 | (470,-24)；tabs 4×78×36 y=312, x=-126+i*84；ScrollView 340×616 @(0,-28) |
+
+面板内容宽 324：head 324×32；map 行 324×64；roster 卡 324×108；upgrade 行 324×72；settings 行 324×52 + note 324×76 wrap。
+弹窗：stage preview h=380、bear detail h=460（bear desc 最长 27 字、skill.desc 最长 23 字，高度足够）。
+
+## 3. 关键技术点（已核实结论）
+
+### 3.1 core 接入
+`assets/core` 与根 `core` 逐字一致，**零改动**。GameManager 用 `../../core/*` 相对导入（不是 `../core/*`）。数据走 `resources.load('data/bears', JsonAsset)`，4 个 JSON `Promise.all` 后 `buildGameData`。core 禁止 import cc/DOM。
+
+### 3.2 像素精灵：离线 PNG + point + trimType none
+`tools/export-sprites.mjs` 把 SPRITES 的 map+palette 渲染成 16×16 PNG。`tools/setup-cocos-assets.mjs` 写 meta：
+
+- `filterMode` point（min/mag/mip 全 nearest），运行时再 `setFilters(NEAREST, NEAREST)` 双保险。
+- **`trimType: none`**，`trimX/trimY = 0`，`width/height = rawWidth/rawHeight`，`offset 0`。默认 auto trim 会裁掉透明边导致精灵尺寸/锚点漂移。
+- **`packable: false`**，防动态图集相邻像素渗色。
+- `vertices` 重算：rawPosition ±8、uv `[0,16,16,16,0,0,16,0]`、nuv `[0,0,1,0,0,1,1,1]`、minPos/maxPos ±8。
+
+整数倍放大沿用 H5 公式 `scale = max(1, round(2r/16))`。
+
+### 3.3 场景：Graphics 矢量重绘（方案 a）
+`Background.ts` 把 `drawScene` 的 Canvas2D 调用翻译成 `Graphics.rect + fill`。要点：
+
+- `Graphics.rect(x,y,w,h)` 是 **+x/+y（y 向上）**，与 Canvas2D 的 y 向下相反，移植时逐处翻转。
+- `fill()/stroke()` 只处理新路径并推进 offset，可 `clear()` 后连续换 `fillColor` 分批 `rect + fill`。
+- 10 biome 分支 + AMBIENT 表 + 视差云/草浪/粒子在 `update(dt)` 里按 t 重绘。地平线 40%、动态网格 `P=clamp(round(h/90),4,12)` 保留。
+
+### 3.4 战斗回放
+`BattleView.ts` 消费 `BattleResult.events`，参数与 H5 一致：`TICK_MS=420`、`ATTACK_MS=520`；ally 槽 `(0.26,0.66)`、敌 2×2 `(0.66/0.84, 0.52/0.80)`；`radiusFor` ally 0.13H / wolfking 0.105H / blackbear 0.095H / 其余 0.085H；`u=H/360`；暴击 hitstop 90 + shake 5u、技能 hitstop 60 + shake 4u；事件播完 `900/speed` ms 回调；bat 远程弹道。
+
+### 3.5 UI：全代码驱动
+`Ui.ts` 导出 T（token 表）/hex/rgba/whiteFrame/mkNode/mkRect/mkLabel/mkButton/setBtnEnabled/clearNode/mkScroll/opacity + `UiKit`（toast/modal/nameInput/detail/dialogue）。
+
+- **Button**：`Transition.SCALE` + `target` 必须设成背景子节点（设按钮自身时 zoomScale<1 会 touchCancel）。
+- **Button CLICK 与父节点 TOUCH_END 会同时触发**（事件冒泡）→ 卡片点击与卡内按钮冲突。解法：模块级 `clickFrame` + 导出 `clickedThisFrame()`（比对 `director.getTotalFrames()`），`onBtn` 在 cb 前记录帧号，卡片 TOUCH_END 里 `if (clickedThisFrame()) return;`。
+- **EditBox**：`_ensureBackgroundSprite` 会把背景 Sprite 设成 SLICED；设完 backgroundImage 后须手动改回 `Type.SIMPLE` + `SizeMode.CUSTOM` + color。
+- **ScrollView**：`view` 由 `content.parent` 推导，只需设 `sv.content`。`mkScroll` 里 content `anchorY=1`。
+- **Layout VERTICAL**：`TOP_TO_BOTTOM = 1`（不是 0）；`startPos=(verticalDirection - layoutAnchor.y)*baseHeight + sign*paddingY`；`fnPositionX` 在 `_isAlign=false`（默认）时返回 child.position.x 原值，即只管 Y、保留 X → 子节点 x=0 即水平居中；`ResizeMode.CONTAINER` 自动改 content.height。
+- `renderPanel` 后 `scheduleOnce(()=>sv.scrollToTop(0),0)` 复位滚动。
+
+### 3.6 音频：离线 mp3（不是 wav/ogg）
+`tools/export-audio.mjs` 用 `export-music.mjs`（已改为可复用模块）离线渲染，`@breezystack/lamejs` 编码 mp3：
+
+- 12 calm loop（10 biome + boss + title）64kbps
+- 10 battle 变体 48kbps（boss/title 无 battle 变体）
+- 10 sfx 64kbps（hit/crit/heal/shield/skill/death/win/lose/coin/click）
+- 合计 **32 clip / 1493KB**。命名 `forest.mp3` / `forest_battle.mp3` / `sfx_hit.mp3`。
+
+原 WAV 方案 5.5MB 超主包，故改 mp3。`AudioMgr` 用 AudioSource 播放，`setScene(biome,battle)` 切 loop，音乐/音效分离开关 + 总静音。首次触摸 `input.on(TOUCH_START, unlockAudio)` 解锁。
+
+### 3.7 存储 / 输入 / wx 适配
+- `createStorage()` 自动检测微信环境；`WxStorageAdapter` get→`wx.getStorageSync`（缺失返回 `''` 要转 null），set→`wx.setStorageSync`。SAVE_KEY/settings 键不变，H5 与 wx 存档不互通（平台隔离，属预期）。
+- **wx 能力探测必须用 `typeof wx.setStorageSync === 'function'`**，裸真值判断触发 TS2774（"This condition will always return true since this function is always defined"）。
+- `game.on(Game.EVENT_HIDE, persist)` 替代 H5 的 beforeunload/visibilitychange。
+- 无社交无登录无后端，不需要开放数据域。
+
+### 3.8 设计分辨率与横屏（重要更正）
+**`cc.Canvas` 没有 `_designResolution` 属性**（已核实 v3.8.8 `cocos/2d/framework/canvas.ts`：只有 `_cameraComponent` / `_alignCanvasWithScreen`）。设计分辨率来自**工程设置** `settings/v2/packages/project.json` → `general.designResolution {width,height,fitWidth,fitHeight}`，运行时由 `view.getDesignResolutionSize()` 提供。
+
+- `fitWidth:false, fitHeight:false` → SHOW_ALL letterbox。
+- `Canvas._alignCanvasWithScreen=true` 把 Canvas 节点 contentSize 设为 `view.getVisibleSize()`（SHOW_ALL 下 = 1280×720），orthoHeight 自动 = 360。
+- wx `game.json` `deviceOrientation=landscape`（构建面板 orientation=Landscape 写入）。
+
+### 3.9 引擎模块裁剪
+`engine.json` 关闭：rich-text / physics-2d / physics-2d-box2d / profiler / particle-2d / video / webview / tiled-map / spine / spine-3.8 / dragon-bones（同时修掉了 physics-2d 与 box2d 的矛盾配置）。
+
+`includeModules` 收敛为 13 项：`2d, affine-transform, animation, audio, base, custom-pipeline, gfx-webgl, gfx-webgl2, graphics, intersection-2d, mask, tween, ui`。
+
+### 3.10 定时器
+H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里的 `farmDelay` 倒计时；一次性延迟用 `scheduleOnce`。
+
+### 3.11 uuid 压缩算法（写 .scene 必需）
+已用官方 `decode-uuid.ts` 源码 + 官方 doc 示例双向验证：
+
+1. 去横线得 32 hex；2. 保留前 2 hex；3. 剩 30 hex 每 3 个一组（12bit V）；4. 每组输出 `BASE64[V>>6] + BASE64[V&63]`，共 22 字符。
+`BASE64 = ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/`
+
+验证：`fc991dd7-0033-4b80-9d41-c8a86a702e59` → `fcmR3XADNLgJ1ByKhqcC5Z`（与官方示例一致）。
+本工程：GameManager `e1cec663-cf8e-4536-ba57-a016e28cd30f` → **`e1zsZjz45FNrpXoBbijNMP`**，scene 里写 `"__type__":"e1zsZjz45FNrpXoBbijNMP"`。
+scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer scene。
+
+## 4. 分阶段检查清单
+
+### 阶段 0 准备
+- [ ] 装 Cocos Creator 3.8.8 + 微信开发者工具（**用户侧，未完成**）
+- [ ] 注册微信小游戏账号，记录 AppID（**用户侧**）
+- [ ] 确认免费个人主体上线资质（软著/自审报告）办理路径（**用户侧**）
+- [x] Cocos 2D 工程 `bear_cocos/`，core/data/platform 搬入并零改动
+
+### 阶段 1 工程骨架
+- [x] 设计分辨率 1280×720 SHOW_ALL（project.json），main.scene 节点树
+- [x] core 单测在工程外仍跑通（vitest 41/41）
+- [x] GameManager：boot/存档读取/reconcileUnlocks
+- [ ] 验收：空场景横屏跑起来，存档读写正常（**需 Cocos 运行**）
+
+### 阶段 2 渲染
+- [x] 12 张精灵 PNG（point + trimType none + packable false），过 sprites 校验
+- [x] flash 白变体 + dissolve 溶解
+- [x] Background：10 biome 程序场景 + 环境动效
+- [x] BattleView：事件流回放 + 槽位 + 血条 + 攻击曲线 + 顿帧/震屏/fx/横幅
+- [ ] 验收：单熊 1vN 完整回放，观感对齐 H5 截图（**需 Cocos 运行**）
+
+### 阶段 3 UI
+- [x] Modal/toast/Dialogue/改名 EditBox
+- [x] 地图屏（节点路径 + 预览弹窗）
+- [x] 图鉴屏（6 卡 + 剪影 + 熊详情 + 设为出战 + 购买）
+- [x] 升级屏 / 设置屏（音乐/音效/总静音/速度）
+- [x] 右面板标签导航 + 内滚动，切标签战斗不停
+- [ ] 验收：四屏交互全通，对齐 H5 冒烟 17 检查项（**需 Cocos 运行**）
+
+### 阶段 4 音频
+- [x] `tools/export-audio.mjs` 离线渲染 32 clip → mp3（1493KB）
+- [x] AudioMgr：AudioSource + setScene(biome,battle) + 分离开关/总静音
+- [ ] 验收：挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot title 均正确（**需真机听感**）
+
+### 阶段 5 平台适配
+- [x] WxStorageAdapter（`''` → null 守卫，typeof 探测）
+- [x] 输入事件迁移 + 首次触摸解锁音频
+- [x] `Game.EVENT_HIDE` 存档
+- [ ] 横屏安全区适配（**需真机核对刘海/圆角**）
+- [ ] 验收：微信开发者工具真机预览（**用户侧**）
+
+### 阶段 6 主循环接线
+- [x] startFarm（`update(dt)` farmDelay 倒计时）/ challenge（pre/post 剧情 + 解锁 + 首通×3）
+- [x] 离线收益弹窗 / 速度切换 / 出战切换 / 升级 / 购买 / 改名 / 静音
+- [ ] 验收：完整核心循环跑通（**需 Cocos 运行**）
+
+### 阶段 7 构建与微信调试（用户侧，未开始）
+- [ ] Cocos 构建 wechatgame（AppID / orientation=Landscape）
+- [ ] 微信开发者工具打开 `bear_cocos/build/wechatgame`，预览扫码
+- [ ] 真机测试（iOS/Android 横屏、性能、包体）
+- [ ] 主包 < 4MB 校验
+- [ ] 验收：真机流畅运行，无报错
+
+构建操作详解（Cocos 3.8 官方流程，源 docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html）：
+1. 环境配置：下载安装微信开发者工具；Cocos 菜单 File → 偏好设置 → 外部程序，设微信开发者工具安装路径；登录 mp.weixin.qq.com 拿小游戏 AppID。**首次需手动打开一次微信开发者工具**，否则 Cocos 点「运行」报 `Please ensure that the IDE has been properly installed`。
+2. Cocos 打开 `bear_cocos/` 工程（首次会生成 `temp/`、`library/` 与 cc 类型声明）。
+3. 菜单 项目 → 构建发布，发布平台选「微信小游戏」。
+4. **确认 Start Scene = `assets/main.scene`**（工程只有一个场景，构建面板通常自动选中；startScene 的持久化位置未查证，务必目视确认）。
+5. 构建选项：AppID 填 `wxd1001b264cb4f3a2`（或自己的，写入 build 产物的 project.config.json）；设备方向 orientation=**Landscape**（写入 game.json）；主包即可（assets 1604KB），无需资源服务器/分包；引擎模块已在 engine.json 裁剪，构建面板里核对一致。
+6. 点「构建」→ 发布路径 `bear_cocos/build/wechatgame`（含 game.json + project.config.json + game.js）。
+7. 点构建任务右下角「运行」→ 自动唤起微信开发者工具。
+8. 微信开发者工具内：预览（二维码手机扫码真机试玩）；上传（填版本号）。
+9. mp.weixin.qq.com 后台 → 版本管理 → 设体验版（免审核）；正式上线提交审核（游戏类目软著+自审报告）。
+
+**注意：仓库根目录的 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行。真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。**
+
+### 阶段 8 发布（用户侧）
+- [ ] 上传代码 → 后台设体验版 → 朋友扫码试玩
+- [ ] 收集反馈调优
+- [ ] 正式提审：软著 + 自审报告 + 类目资质
+- [ ] 审核通过上线
+
+## 5. 风险与坑
+
+已踩并修复：
+
+- **`cc.Canvas` 无 `_designResolution`**：设计分辨率必须写 `settings/v2/packages/project.json`，写 Canvas 属性无效。
+- **Button CLICK 冒泡**：与父节点 TOUCH_END 同帧双触发，卡片点击会误触。用 `clickedThisFrame()` 帧号守卫。
+- **Button Transition.SCALE 的 target**：设按钮自身会 touchCancel，必须设背景子节点。
+- **EditBox 背景被强制 SLICED**：设完 backgroundImage 要改回 SIMPLE + CUSTOM。
+- **SpriteFrame 默认 auto trim**：16×16 透明边被裁 → 尺寸/锚点漂移。必须 trimType none + 重算 vertices。
+- **动态图集渗色**：像素精灵须 `packable:false`。
+- **Graphics y 轴向上**：与 Canvas2D 相反，移植逐处翻转。
+- **Layout VERTICAL 的 TOP_TO_BOTTOM = 1**（不是 0），且默认不改 X。
+- **WAV 5.5MB 超主包**：改 mp3（calm 64 / battle 48 / sfx 64 kbps）→ 1493KB。
+- **engine.json 矛盾配置**：physics-2d 开而 box2d 关，已一并裁剪。
+- **`wx.setStorageSync` 裸真值判断**：TS2774，改 `typeof === 'function'`。
+- **core 导入路径**：GameManager 在 `assets/scripts/game/`，core 在 `assets/core/`，须 `../../core/*`。
+- **`levelOf` 在 save.ts 不在 growth.ts**：导入错会编译失败。
+- **数据从未加载**：骨架版没接 `resources.load`，已补 4 JSON + 12 SpriteFrame + 32 AudioClip。
+
+仍需注意：
+
+- **本机无 Cocos，无法端到端验证**。静态校验 + 类型桩只能保证结构/引用/类型正确，运行时行为（渲染观感、音频、触摸、真机性能）必须用户在 Cocos 里跑。
+- **startScene 存储位置未查证**，构建时目视确认 Start Scene。
+- 横屏安全区（刘海/圆角）需真机核对，顶栏/面板可能被裁。
+- H5 存档与 wx 存档不互通（平台隔离），属预期。
+- core 保持零 DOM/零 cc 依赖；`assets/core` 是根 `core` 的副本，**改逻辑必须两边同步**（或改根 core 后重新拷贝），单测随根 core 跑。
+- 体验版免审核可先玩；正式上线资质（软著/自审）提前办。
+- LSP 报 `Cannot find module 'cc'` 及连带的 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常：本机未装 Cocos，`temp/tsconfig.cocos.json` 与 cc 声明未生成。用 `npm run check:cocos` 的类型桩检查替代。
+
+## 6. 验证策略
+
+### 已落地：`npm run check:cocos`（本机可跑，全绿）
+
+= `node tools/check-cocos.mjs && tsc -p tools/cocos-check/tsconfig.json`
+
+`tools/check-cocos.mjs` 五组静态检查：
+
+1. **scene 结构**：所有 `__id__` 在范围内；parent/children 与 component/node 双向引用一致；GameManager 压缩 uuid 与 meta 匹配；Canvas↔Camera 接线；GameRoot 1280×720。
+2. **工程设置**：designResolution SHOW_ALL；9 个必需模块 enabled+included；10 个冗余模块已剥离。
+3. **资源引用**：从 AudioMgr 的 MUSIC_CLIPS/SFX_CLIPS、GameManager 的 SPRITES 常量正则提取，48 条 resources 路径全部在磁盘存在（跳过含 `${` 的模板）。
+4. **meta 完整性**：73 个 meta、uuid 唯一、无孤儿、9 个目录 meta 齐全、12 张精灵 point + trimType none + 全 16×16。
+5. **体积估算**：assets 1604KB < 2MB。
+
+`tools/cocos-check/cc.d.ts`（约 210 行 cc 模块桩）+ `tsconfig.json`（strict，paths 映射 cc）对 bear_cocos 全部 scripts+core 做**真类型检查**，当前 0 错误。这是本机无 Cocos 情况下最强的逻辑/API 验证。
+
+### 其他本机验证（已通过）
+
+- `npm test` 41/41（core 32 + music 9）
+- `npm run typecheck` 干净（根 tsconfig，不含 bear_cocos）
+- `npm run build` 60.8kb（H5 侧未受影响）
+- `npx esbuild bear_cocos/assets/scripts/game/GameManager.ts --bundle --external:cc` 成功（导入路径/语法全对）
+
+### 待用户侧验证
+
+- 渲染/UI：Cocos 预览 + 微信开发者工具真机，截图对比 H5 冒烟基准（smoke6/7 检查项作验收清单）。
+- 音频：真机听感核对 12 loops 切换 + battle 变体 + boss/title。
+- 包体/性能：构建后主包大小 + 真机帧率。
+
+## 7. 资源重生成命令
+
+| 命令 | 作用 |
+|---|---|
+| `npm run assets:cocos` | `tools/setup-cocos-assets.mjs`：写/修所有 assets meta（精灵 point+trimType none、ts meta、目录 meta） |
+| `npm run audio:cocos` | `tools/export-audio.mjs`：离线渲染 32 clip → mp3 |
+| `node tools/export-sprites.mjs` | 从 SPRITES 字符画导出 12 张 PNG |
+| `npm run check:cocos` | 静态结构校验 + cc 类型桩检查 |
+
+改精灵/音乐后重跑对应导出 + `assets:cocos` + `check:cocos`。

@@ -48,7 +48,20 @@
 | 2026-12-01 | 放弃铺满视口，改整游戏固定 16:9 舞台（1280×720）scale 适配居中 letterbox，PC/手机横屏同比例；竖屏 rotate-hint | 用户决策"没必要铺满屏幕，保持 pc 手机横屏比例一致"；舞台比例恒定故战斗铺满左列即全设备同构图 |
 | 2026-12-01 | 三期 M1 落地：core/music.ts 程序生成 12 loops（10 biome+boss+title，确定性 mulberry32），preview/audio 消费 LoopData 按 biome/battle 播放；战斗变体=同旋律提速×1.3+square+鼓组升档，boss 关直接 boss loop（保持 150），boot 开场播 title | M1 路线已定；零素材风格统一；music 9 单测+音乐冒烟 11+回归 smoke6/7 全绿，build 60.8kb |
 | 2026-12-03 | 发布路线确认走 Cocos Creator 3.8 LTS（跳过纯 TS 直接适配方案） | 用户选择；与 DECISIONS 技术栈决策一致；后续多端导出更方便 |
-| 2026-12-03 | Cocos 项目创建于 bear_cocos/（与 H5 preview 平级），Empty 2D 模板 | 实际路径 D:\coder\workspace\crazy_big_bear\bear_cocos |
+| 2026-12-03 | Cocos 项目创建于 bear_cocos/（与 H5 preview 平级），Empty 2D 模板 | 实际路径 D:\workspace\myself\crazy_big_bear\bear_cocos |
 | 2026-12-03 | 精灵图用 tools/export-sprites.mjs 从字符画批量导出 12 张 16×16 PNG | 可重复运行，改动精灵后重新生成 |
 | 2026-12-03 | 音乐用 tools/export-music.mjs 离线渲染 12 loops WAV（22050Hz 单声道） | 先 WAV 后续可转 OGG；Cocos AudioSource 直接播放 |
 | 2026-12-03 | 存储适配用 createStorage() 自动检测微信环境，WxStorageAdapter + LocalStorageAdapter 共存 | 接口不变，H5 和微信共用 core 逻辑 |
+| 2026-12-03 | 音频改离线 mp3（calm 64kbps / battle 48kbps / sfx 64kbps），32 clip 共 1493KB，取代原 WAV 方案 | WAV 5.5MB 超微信主包 4MB；tools/export-audio.mjs 用 lamejs 编码，命名 forest.mp3 / forest_battle.mp3 / sfx_hit.mp3 |
+| 2026-12-03 | battle 变体与 10 音效也离线渲染/合成（不只 12 calm loop） | export-music.mjs 改为可复用模块；AudioMgr 直接播 clip，不在运行时合成 |
+| 2026-12-03 | 资源重组进 assets/resources/（audio/data/sprites），走 resources.load 而非 ts import JSON | Cocos 构建对 resources 目录有明确打包规则；48 条引用路径由 check-cocos 校验 |
+| 2026-12-03 | UI 全代码驱动（Ui.ts 节点工厂 + UiKit），不做 Prefab | 移植成本低于逐屏搭 Prefab；token 表 T 引 STYLE.md，Label 描边替代 CSS 硬阴影 |
+| 2026-12-03 | 精灵用离线 PNG + point 过滤 + trimType none + packable false，不做运行时 Texture2D 烘焙 | 默认 auto trim 裁透明边致尺寸/锚点漂移；动态图集会渗色；vertices 须重算 |
+| 2026-12-03 | 场景背景用 Graphics 矢量重绘移植 scenes.ts（方案 a），不用 TiledMap/动态纹理 | Graphics.rect 是 y 向上，与 Canvas2D 相反须逐处翻转；10 biome + 环境动效在 update(dt) 推进 |
+| 2026-12-03 | 设计分辨率写 settings/v2/packages/project.json（1280×720，fitWidth/fitHeight 均 false = SHOW_ALL） | cc.Canvas 无 _designResolution 属性（v3.8.8 源码核实）；原计划写 Canvas 是错的 |
+| 2026-12-03 | engine.json 裁剪：关 rich-text/physics-2d/box2d/profiler/particle-2d/video/webview/tiled-map/spine/dragon-bones，includeModules 收敛 13 项 | 2D 像素用不到 3D 物理与骨骼动画；同时修掉 physics-2d 开而 box2d 关的矛盾配置 |
+| 2026-12-03 | 新增 npm run check:cocos（tools/check-cocos.mjs 5 组静态校验 + tools/cocos-check/cc.d.ts 桩 strict 类型检查） | 本机无 Cocos，无法端到端验证；静态校验 scene/设置/资源引用/meta/体积 + 真类型检查是最强替代手段 |
+| 2026-12-03 | wx 能力探测改 typeof wx.setStorageSync === 'function' | 裸真值判断触发 TS2774（函数恒定义） |
+| 2026-12-03 | Button CLICK 冒泡冲突用帧号守卫 clickedThisFrame() 解决；Transition.SCALE 的 target 设背景子节点 | CLICK 与父节点 TOUCH_END 同帧双触发致卡片误触；target 设自身 zoomScale<1 会 touchCancel |
+| 2026-12-03 | H5 的 setTimeout 全改 Cocos 机制：挂机间隔用 update(dt) farmDelay 倒计时，一次性延迟用 scheduleOnce | 组件生命周期内可控，避免场景切换后定时器泄漏 |
+| 2026-12-03 | assets/core 与 assets/resources/data 是根 core/data 的逐字副本，改真源须两边同步 | 保持 core 零 cc/零 DOM 与 41 单测在工程外跑；同步后跑 assets:cocos + check:cocos |

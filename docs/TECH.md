@@ -1,23 +1,23 @@
 # 疯狂大熊 技术栈与代码实现
 
-状态：Cocos 移植进行中（H5 预览三期已完成）　更新：2026-12-03　适用：当前 main 分支代码
+状态：H5 预览三期已完成；Cocos 代码移植已完成，待用户在 Cocos 中构建验证　更新：2026-12-03　适用：当前 main 分支代码
 
-本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md。
+本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md，Cocos 移植实施记录见 PORTING.md。
 
 ## 1. 技术栈
 
-| 层 | 现状 | 目标 |
+| 层 | H5（preview，临时） | Cocos（bear_cocos，已落地） |
 |---|---|---|
-| 语言 | TypeScript 5.7，strict，target ES2020，module ESNext，moduleResolution Bundler | 不变 |
-| 构建 | esbuild 0.25（bundle + dev server + watch） | Cocos Creator 3.8 LTS 构建管线 |
-| 测试 | vitest 3（`npm test`） | 不变，core 测试随逻辑迁移 |
-| 渲染 | Canvas 2D（preview，临时） | Cocos 组件 + Texture2D |
-| 音频 | core/music 程序生成 + WebAudio 播放（preview，临时） | 离线 ogg + AudioSource |
-| UI | DOM + style.css（preview，临时横屏） | Cocos Prefab（横屏） |
-| 存储 | localStorage（platform 适配） | wx.setStorageSync 适配 |
-| 引擎依赖 | core/data/platform 零引擎、零 DOM | 保持解耦 |
+| 语言 | TypeScript 5.7，strict，target ES2020，module ESNext，moduleResolution Bundler | TS，target ES2019，experimentalDecorators，skipLibCheck |
+| 构建 | esbuild 0.25（bundle + dev server + watch） | Cocos Creator 3.8.8 构建管线（待用户构建） |
+| 测试 | vitest 3（`npm test` 41） | 不变，core 测试在工程外跑；另加 `npm run check:cocos` |
+| 渲染 | Canvas 2D | Graphics（场景）+ Sprite（离线 PNG 精灵，point 过滤） |
+| 音频 | core/music 程序生成 + WebAudio 播放 | 离线 mp3（32 clip）+ AudioSource |
+| UI | DOM + style.css | 全代码驱动 Cocos UI（Label/Button/Sprite/ScrollView/Layout/EditBox），无 Prefab |
+| 存储 | localStorage（platform 适配） | createStorage 自动检测：wx.setStorageSync / localStorage |
+| 引擎依赖 | core/data/platform 零引擎、零 DOM | 保持解耦，assets/core 与根 core 逐字一致 |
 
-tsconfig：`lib ES2020+DOM+DOM.Iterable`，`noEmit`，`resolveJsonModule`，include `core/data/platform/preview/tests`，exclude `node_modules/dist`。
+根 tsconfig：`lib ES2020+DOM+DOM.Iterable`，`noEmit`，`resolveJsonModule`，include `core/data/platform/preview/tests`，exclude `node_modules/dist`（**不含 bear_cocos 与 tools**）。bear_cocos 的类型检查走 `tools/cocos-check/tsconfig.json`（cc 模块桩）。
 
 核心原则：**core 纯逻辑、data 纯数值、platform 纯适配，三者不 import 引擎与 DOM；preview 是临时视图，移植 Cocos 时整体重写，业务逻辑不许沉进 preview。**
 
@@ -48,7 +48,25 @@ preview/     临时 H5 视图（横屏，移植时整体重写）
   audio.ts     WebAudio 播放 core/music 12 loops + 10 音效 + 音乐/音效分离开关
   ui.ts        DOM 组件（toast/modal/改名/对话/地图/图鉴/熊详情/关卡预览/升级/设置/头像）
 tests/       core.test.ts（32 测试：battle/growth/save/collection/sprites）+ music.test.ts（9 测试）
-docs/        GDD/STYLE/DECISIONS/PROMPTS/DESIGN/TECH
+bear_cocos/  Cocos Creator 3.8.8 工程（微信小游戏目标，代码移植已完成）
+  assets/main.scene        唯一场景：Canvas + Camera + GameRoot(GameManager)
+  assets/core/             8 个纯 TS，与根 core 逐字一致（改逻辑须两边同步）
+  assets/resources/audio/  32 mp3（12 calm + 10 battle 变体 + 10 sfx，1493KB）
+  assets/resources/data/   4 JSON（与根 data 一致）
+  assets/resources/sprites/ 12 PNG 16×16（point + trimType none + packable false）
+  assets/scripts/game/     GameManager.ts（主循环+四屏面板）、AudioMgr.ts
+  assets/scripts/view/     Ui.ts（token+节点工厂+UiKit）、Background.ts、BattleView.ts
+  assets/scripts/platform/ storage.ts（createStorage 自动检测 wx/local）
+  assets/scripts/wx.d.ts   微信 API 最小声明
+  settings/v2/packages/    project.json（designResolution 1280×720 SHOW_ALL）、engine.json（模块裁剪）
+tools/       移植工具脚本（可重复运行）
+  export-sprites.mjs       SPRITES 字符画 → 12 张 16×16 PNG
+  export-music.mjs         core/music 离线渲染（已改为可复用模块）
+  export-audio.mjs         32 clip → mp3（lamejs；calm64/battle48/sfx64 kbps）
+  setup-cocos-assets.mjs   写/修 assets meta（精灵 point+trimType none、ts meta、目录 meta）
+  check-cocos.mjs          5 组静态校验（scene/设置/资源引用/meta/体积）
+  cocos-check/             cc.d.ts 类型桩 + tsconfig（strict 真类型检查）
+docs/        GDD/STYLE/DECISIONS/PROMPTS/DESIGN/TECH/PORTING
 dist/        构建产物 + 冒烟脚本（gitignore）
 ```
 
@@ -176,9 +194,15 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 | 改熊名/熊 id | 默认名改 bears.json；玩家自定义走 save.names | 改 id 需同步 save.DEFAULT_ACTIVE、tests、story.json 说话人三处（id 是存档 levels/names/unlocked 的键） |
 | 调平衡 | data/stages.json 敌人等级（优先）或 enemies.json base | 单熊 solo 下坦克+护盾熊最适合；单 boss 波比多敌波易（波间回复），注意关卡难度倒挂 |
 
+**双份同步约束**：`core/` 与 `data/` 是逻辑/数值真源，`bear_cocos/assets/core/` 与 `bear_cocos/assets/resources/data/` 是逐字副本。改真源后必须同步副本，再跑 `npm run assets:cocos`（补 meta）+ `npm run check:cocos`。改精灵/音乐须重跑 `node tools/export-sprites.mjs` / `npm run audio:cocos`。Cocos 侧渲染改动在 `bear_cocos/assets/scripts/view/`，H5 侧在 `preview/`，两边独立。
+
 ## 6. 验证流程
 
 - 改代码后必跑 `npm test`（41 测试：core 32 + music 9）+ `npm run typecheck`；交付前 `npm run build`（现 ~60.8kb）。
+- **改 bear_cocos 后必跑 `npm run check:cocos`**（= `node tools/check-cocos.mjs && tsc -p tools/cocos-check/tsconfig.json`）：5 组静态校验（scene 结构/工程设置/48 条资源引用/73 个 meta 完整性/体积估算）+ cc 类型桩 strict 真类型检查。本机无 Cocos 时这是最强验证手段，当前全绿。
+- 资源重生成：`npm run assets:cocos`（meta）、`npm run audio:cocos`（32 mp3）、`node tools/export-sprites.mjs`（12 PNG）。
+- 导入路径/语法快速验证：`npx esbuild bear_cocos/assets/scripts/game/GameManager.ts --bundle --external:cc`。
+- **本机未装 Cocos Creator / 微信开发者工具 / ffmpeg**，端到端运行验证（渲染观感/音频/触摸/真机性能/构建包体）必须用户在 Cocos 里跑，见 PORTING.md 阶段 7。
 - `npm run dev` 绑 `0.0.0.0:5173`（局域网可访问），不要改回 127.0.0.1。预览 http://127.0.0.1:5173 或局域网 IP:5173。
 - 像素精灵改动必须过 tests 的 sprites 组（16 行×16 字符、字符都在调色板内、所有 species/kind 有精灵）。
 - 视觉验证用无头 Edge CDP：**dist/smoke6.mjs**（1024×640 横屏 17 检查：双栏/画布铺满战斗列无 letterbox/4 标签/地图节点/图鉴/熊详情/升级/设置/关卡预览）+ **dist/smoke7.mjs**（1376×1032 iPad 9 检查：舞台 16:9 居中 letterbox/画布放大>800/铺满左列高/画布=wrap内容区/面板全高/双栏，端口 9223 独立 profile，含战斗中帧 smoke7-action）+ **dist/smoke8.mjs**（音乐 11 检查：端口 9224，`--autoplay-policy=no-user-gesture-required`，遍历 progress 1–10 reload 播 10 biome calm loop + progress 9 挑战 boss 战，dispatch pointerdown 解锁音频后捕获 Runtime 错误）；旧 smoke5（一期竖屏）与 smoke.mjs/smoke2/3/4（4 熊）已失效。dist 被 gitignore，新克隆缺失时按 CDP 流程重写。Edge 路径 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`，`--headless=new --remote-debugging-port=9222 --window-size=1024,640 --user-data-dir=<绝对路径>`（**相对路径启动即退出**），Node22 全局 WebSocket 连 /json 的 webSocketDebuggerUrl。等待页面就绪用轮询 DOM（`.panel-tab`）而非 Page.loadEventFired（headless 下偶发不触发）。**种子须同时重置 save 与 settings 两键**（profile 持久化，上次 toggle 的音乐开关会污染下次"音乐默认开"断言）。**smoke8 变 biome 用 evaluate 写 localStorage 再 Page.reload，勿用 addScriptToEvaluateOnNewDocument（会在每次 reload 覆盖回固定种子）**。
@@ -209,22 +233,47 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - 平板/大屏曾"横屏没法玩"：根因是 #app max-width 1000 居中成窄条 + 画布不放大 + 固定小字号。改铺满视口 + fit 等比放大 + 面板 clamp 全高 + 字号上调修复（smoke7 iPad 9 检查通过）。
 - `npm test` stderr "save corrupted, reset to default" 是 corrupt-save 测试故意触发，属正常。
 
+### Cocos 侧坑（bear_cocos，本轮已踩并修复）
+
+- **`cc.Canvas` 没有 `_designResolution` 属性**（v3.8.8 源码只有 `_cameraComponent`/`_alignCanvasWithScreen`）。设计分辨率必须写 `settings/v2/packages/project.json` → `general.designResolution`，运行时由 `view.getDesignResolutionSize()` 提供。`fitWidth:false,fitHeight:false` = SHOW_ALL letterbox；`_alignCanvasWithScreen=true` 把 Canvas contentSize 设为 visibleSize（1280×720），orthoHeight 自动 360。
+- **Button CLICK 与父节点 TOUCH_END 同帧双触发**（事件冒泡）→ 图鉴卡片点击会误触卡内按钮。解法：Ui.ts 模块级 `clickFrame` + `clickedThisFrame()`（比对 `director.getTotalFrames()`），`onBtn` 在 cb 前记帧号，卡片 TOUCH_END 里 `if (clickedThisFrame()) return;`。
+- **Button `Transition.SCALE` 的 `target` 必须设背景子节点**，设按钮自身时 zoomScale<1 会 touchCancel。
+- **EditBox `_ensureBackgroundSprite` 强制把背景 Sprite 设成 SLICED**，设完 backgroundImage 须手动改回 `Type.SIMPLE` + `SizeMode.CUSTOM` + color。
+- **SpriteFrame 默认 auto trim 会裁透明边** → 16×16 精灵尺寸/锚点漂移。必须 `trimType:none` + trimX/Y=0 + width/height=raw + offset 0 + 重算 vertices（rawPosition ±8、uv `[0,16,16,16,0,0,16,0]`、nuv `[0,0,1,0,0,1,1,1]`）。像素精灵还须 `packable:false` 防动态图集渗色。
+- **`Graphics.rect(x,y,w,h)` 是 +x/+y（y 向上）**，与 Canvas2D 相反，移植逐处翻转。`fill()/stroke()` 只处理新路径并推进 offset，可 clear() 后连续换 fillColor 分批 rect+fill。
+- **Layout VERTICAL：`TOP_TO_BOTTOM = 1`（不是 0）**；`startPos=(verticalDirection - layoutAnchor.y)*baseHeight + sign*paddingY`；`fnPositionX` 在 `_isAlign=false`（默认）时返回 child.position.x 原值 → 只管 Y、保留 X，子节点 x=0 即水平居中；content `anchorY=1` 正确；`ResizeMode.CONTAINER` 自动改 content.height。
+- **ScrollView 的 `view` 由 `content.parent` 推导**，只需设 `sv.content`。
+- **WAV 5.5MB 超微信主包**：改 mp3（calm 64 / battle 48 / sfx 64 kbps）→ 32 clip 1493KB。
+- **engine.json 矛盾配置**：physics-2d 开而 box2d 关；已连同 rich-text/profiler/particle-2d/video/webview/tiled-map/spine/dragon-bones 一并裁剪，includeModules 收敛 13 项。
+- **`wx.setStorageSync` 裸真值判断触发 TS2774**（函数恒定义），必须 `typeof wx.setStorageSync === 'function'`。
+- **core 导入路径**：GameManager 在 `assets/scripts/game/`、core 在 `assets/core/`，须 `../../core/*`（不是 `../core/*`）。**`levelOf`/`customName` 在 save.ts，不在 growth.ts**。
+- **写 .scene 需 uuid 压缩**：去横线 32 hex → 留前 2 hex → 剩 30 hex 每 3 个一组（12bit V）→ `BASE64[V>>6]+BASE64[V&63]`，共 22 字符。GameManager `e1cec663-...` → `e1zsZjz45FNrpXoBbijNMP`。已用官方 decode-uuid.ts + doc 示例双向验证。
+- **LSP 报 `Cannot find module 'cc'` 及连带 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常噪音**：本机未装 Cocos，`temp/tsconfig.cocos.json` 与 cc 声明未生成。用 `npm run check:cocos` 的类型桩检查替代，勿据此改代码。
+- **仓库根 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行**；真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。
+- **startScene 持久化位置未查证**：工程只有一个 main.scene，构建面板通常自动选中，但构建时须目视确认 Start Scene。
+- 本机无 rg 命令（用 grep 工具或 PowerShell Select-String）；GitHub raw 可访问（查证引擎源码用）。
+
 ## 8. Cocos 移植映射
 
-Cocos 项目路径：`bear_cocos/`（与 H5 preview 平级）。移植工具脚本在 `tools/`。
+详细实施记录、场景装配、布局坐标、uuid 算法与构建步骤见 docs/PORTING.md。Cocos 工程：`bear_cocos/`（与 H5 preview 平级），工具脚本在 `tools/`。**代码移植已全部完成，`npm run check:cocos` 全绿；剩余为用户侧构建与真机验证。**
 
-| 现状 | Cocos 3.8 目标 | 进度 |
+| H5 现状 | Cocos 3.8.8 落地 | 进度 |
 |---|---|---|
-| core/ + data/ | 原样搬入 `bear_cocos/assets/scripts/core/` 和 `data/` | 已搬入 |
-| platform/storage | `bear_cocos/assets/scripts/platform/storage.ts`（StorageAdapter + WxStorageAdapter + createStorage 自动检测） | 已完成 |
-| preview/bearDraw SPRITES | `tools/export-sprites.mjs` 导出 12 张 16×16 PNG → `assets/textures/sprites/` | 已导出 |
-| preview/audio WebAudio | `tools/export-music.mjs` 离线渲染 12 loops WAV → `assets/audio/` | 已导出 |
-| preview/main 循环 | `assets/scripts/game/GameManager.ts`（Component，含挂机/挑战/存档/升级） | 骨架已写 |
-| preview/battleView | Cocos 组件 + 节点回放事件流 | 待写 |
-| preview/scenes | 场景 Prefab 或 TiledMap | 待写 |
-| preview/ui DOM | Cocos Prefab + Label/Button | 待写 |
+| core/ + data/ | `assets/core/`（8 文件零改动）+ `assets/resources/data/`（4 JSON，resources.load） | 已完成 |
+| platform/storage | `assets/scripts/platform/storage.ts`（StorageAdapter + Local/Wx + createStorage 自动检测，typeof 探测） | 已完成 |
+| preview/bearDraw SPRITES | `tools/export-sprites.mjs` → `assets/resources/sprites/` 12 PNG（point + trimType none + packable false） | 已完成 |
+| preview/scenes | `assets/scripts/view/Background.ts`（Graphics 矢量重绘，10 biome + 云/粒子 update） | 已完成 |
+| preview/battleView | `assets/scripts/view/BattleView.ts`（513 行，事件流回放 + 顿帧/震屏/溶解/fx/横幅） | 已完成 |
+| preview/ui DOM | `assets/scripts/view/Ui.ts`（T token + 节点工厂 + UiKit：toast/modal/nameInput/detail/dialogue），全代码驱动无 Prefab | 已完成 |
+| preview/audio WebAudio | `tools/export-audio.mjs` → 32 mp3（1493KB）+ `assets/scripts/game/AudioMgr.ts`（AudioSource/setScene/分离开关） | 已完成 |
+| preview/main 循环 | `assets/scripts/game/GameManager.ts`（约 640 行，boot/farm/challenge/四屏面板/离线收益/解锁/升级/购买/改名/速度/静音；setTimeout→update(dt) 倒计时 + scheduleOnce） | 已完成 |
+| index.html | `assets/main.scene`（20 对象：SceneAsset/Scene/Canvas/Camera/GameRoot+GameManager/SceneGlobals） | 已完成 |
 | 微信 API 类型 | `assets/scripts/wx.d.ts`（最小声明） | 已完成 |
-| 微信构建 | landscape 横屏、主包 4MB/分包 30MB | 待构建 |
+| 设计分辨率 | `settings/v2/packages/project.json` designResolution 1280×720 SHOW_ALL（**Canvas 无此属性**） | 已完成 |
+| 引擎裁剪 | `settings/v2/packages/engine.json` 关 11 模块，includeModules 13 项 | 已完成 |
+| 静态验证 | `tools/check-cocos.mjs`（5 组）+ `tools/cocos-check/`（cc.d.ts 桩 + strict tsc） | 已完成，全绿 |
+| 微信构建 | landscape 横屏、主包 4MB（assets 1604KB） | **待用户构建** |
+| 真机验收 | 渲染观感/音频听感/触摸/安全区/帧率/包体 | **待用户验证** |
 
 ## 9. 实施路线图
 
@@ -233,5 +282,6 @@ Cocos 项目路径：`bear_cocos/`（与 H5 preview 平级）。移植工具脚�
 - **一期（已完成）**：core 单熊 solo（hp×2.2/atk×1.3/spd×1.3）+ 波间回复 30% + collection 解锁/出战/商店数据模型 + save v2 迁移 + 测试重写 32 + preview 最小适配（图鉴 renderRoster + 单熊出战 chip，仍竖屏）。关卡敌人等级重调，chaos 默认出战通关曲线 lv 1/2/3/4/4/5/6/8/10/12（s1–s10）。运行时冒烟 14 检查通过。
 - **二期（已完成）**：横屏 view 重写——左战斗 640×360 + 右 320px 标签面板（地图/图鉴/升级/设置），场景网格 160×90（P=4、地平线 20% 保留）；U1 地图节点路径+关卡预览、U2 熊详情弹窗、U3 音乐/音效分离（preview 独立设置键，core 不动）、U4 顿帧/像素溶解/boss 横幅。core/data 战斗逻辑零改动。横屏冒烟 17 检查通过，build ~50.7kb。
 - **三期（已完成）**：M1 程序生成 12 loops——core/music.ts（LoopSpec×12 + 确定性旋律/贝斯生成 + getLoop），preview/audio 消费 LoopData 按 biome/battle 播放（鼓组/垫音/装饰音/长音/琶音），main setScene 接线（挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot 标题 loop）。战斗变体=同旋律提速×1.3+square+鼓组升档（boss 保持 150）。core/data 战斗逻辑零改动。music 9 单测 + 音乐冒烟 11 检查 + 回归 smoke6 17/smoke7 9 通过，build ~60.8kb。
-- **Cocos 移植（进行中）**：已装 Cocos Creator 3.8 LTS + 微信开发者工具；Cocos 项目 `bear_cocos/` 已创建（Empty 2D 模板）；core/data/platform 已搬入；WxStorageAdapter + wx.d.ts 已写；精灵图 12 PNG + 音乐 12 WAV 已导出到 assets/；GameManager 骨架已写。**待做**：battleView 组件、scenes 背景、ui 面板、audio 管理、场景搭建、微信构建与上传。
+- **Cocos 移植（代码已完成，待构建验证）**：审计用户自移植的 `bear_cocos/` 并修复 9 类问题（无 .scene / core 导入路径错 / levelOf 导入错 / 数据未加载 / 渲染·UI·音频全缺 / WAV 超包 / 精灵 linear 过滤 / engine.json 臃肿矛盾 / setTimeout）。产物：`assets/main.scene`、GameManager 完全重写（约 640 行）、Ui/Background/BattleView/AudioMgr 四组件、32 mp3（1493KB）、12 精灵 meta 修正、project.json designResolution、engine.json 裁剪、storage typeof 探测、`tools/check-cocos.mjs` + `tools/cocos-check/` 验证工具、package.json 三个新脚本。验证：41 测试 + typecheck + build 60.8kb + esbuild bundle + check:cocos 全绿。**剩余（用户侧）**：装 Cocos 3.8.8 + 微信开发者工具 → 打开 bear_cocos → 构建 wechatgame（确认 Start Scene=main.scene、AppID `wxd1001b264cb4f3a2`、orientation=Landscape）→ 微信开发者工具打开 `bear_cocos/build/wechatgame` → 真机预览验收 → 上传设体验版。详见 PORTING.md 阶段 7。
+- **剧情与游戏性提升（等用户给方向）**：用户表态"先这样 我再看看剧情和游戏性的提升优化"，DESIGN.md 第 2 节 C1-C4 提案待讨论，不擅自改 data/story.json 与玩法数值。
 - 之后：微信小游戏体验版 → 正式上线 → Web/H5 → Steam → 移动端。

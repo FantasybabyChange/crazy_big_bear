@@ -9,7 +9,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(__dirname, '..', 'bear_cocos', 'assets', 'audio');
 
-const SAMPLE_RATE = 22050;
+export const SAMPLE_RATE = 22050;
 const BPM_DIV = 4; // 每拍4个16分音符
 
 // ---- 与 core/music.ts 保持一致的常量 ----
@@ -26,7 +26,7 @@ const TITLE_MELODY = [
   77, 0, 76, 0, 74, 0, 72, 0, 72, 0, 0, 0, 0, 0, 0, 0,
 ];
 
-const LOOPS = {
+export const LOOPS = {
   forest:   { id: 'forest',   root: 60, scale: MAJOR,    bpm: 96,  lead: 'triangle', density: 0.62, long: false, ornament: false, arp: false, pad: 'none',   drums: 'none',  prog: [0, 4, 5, 3], seed: 101 },
   thicket:  { id: 'thicket',  root: 67, scale: MAJOR,    bpm: 100, lead: 'triangle', density: 0.66, long: false, ornament: true,  arp: false, pad: 'none',   drums: 'light', prog: [0, 4, 5, 3], seed: 202 },
   river:    { id: 'river',    root: 65, scale: MAJOR,    bpm: 92,  lead: 'triangle', density: 0.58, long: false, ornament: false, arp: false, pad: 'water',  drums: 'light', prog: [0, 3, 4, 3], seed: 303 },
@@ -124,7 +124,7 @@ function waveFunc(kind) {
   }
 }
 
-function renderLoop(spec) {
+export function renderLoop(spec) {
   const melody = generateMelody(spec);
   const bass = generateBass(spec);
 
@@ -272,18 +272,21 @@ function encodeWAV(samples) {
 }
 
 // ---- 主逻辑 ----
-mkdirSync(OUT_DIR, { recursive: true });
+const isMain = process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('export-music.mjs');
+if (isMain) {
+  mkdirSync(OUT_DIR, { recursive: true });
 
-console.log(`Rendering ${Object.keys(LOOPS).length} loops to WAV (${SAMPLE_RATE}Hz)...\n`);
+  console.log(`Rendering ${Object.keys(LOOPS).length} loops to WAV (${SAMPLE_RATE}Hz)...\n`);
 
-for (const [name, spec] of Object.entries(LOOPS)) {
-  const samples = renderLoop(spec);
-  const wav = encodeWAV(samples);
-  const outPath = join(OUT_DIR, `${name}.wav`);
-  writeFileSync(outPath, wav);
-  const secs = (samples.length / SAMPLE_RATE).toFixed(1);
-  const kb = (wav.length / 1024).toFixed(0);
-  console.log(`  ${name}.wav  ${secs}s  ${kb}KB`);
+  for (const [name, spec] of Object.entries(LOOPS)) {
+    const samples = renderLoop(spec);
+    const wav = encodeWAV(samples);
+    const outPath = join(OUT_DIR, `${name}.wav`);
+    writeFileSync(outPath, wav);
+    const secs = (samples.length / SAMPLE_RATE).toFixed(1);
+    const kb = (wav.length / 1024).toFixed(0);
+    console.log(`  ${name}.wav  ${secs}s  ${kb}KB`);
+  }
+
+  console.log(`\nDone. ${Object.keys(LOOPS).length} loops exported to ${OUT_DIR}`);
 }
-
-console.log(`\nDone. ${Object.keys(LOOPS).length} loops exported to ${OUT_DIR}`);

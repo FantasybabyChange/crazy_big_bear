@@ -43,7 +43,7 @@ export class WxStorageAdapter implements StorageAdapter {
 }
 
 export function createStorage(): StorageAdapter {
-  if (typeof wx !== 'undefined' && wx.setStorageSync) {
+  if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
     return new WxStorageAdapter();
   }
   return new LocalStorageAdapter();
