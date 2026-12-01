@@ -1,0 +1,233 @@
+# 疯狂大熊 技术栈与代码实现
+
+状态：H5 预览阶段（一期单熊+收集、二期横屏 view、三期 M1 音乐已落地）　更新：2026-12-01　适用：当前 main 分支代码
+
+本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md。
+
+## 1. 技术栈
+
+| 层 | 现状 | 目标 |
+|---|---|---|
+| 语言 | TypeScript 5.7，strict，target ES2020，module ESNext，moduleResolution Bundler | 不变 |
+| 构建 | esbuild 0.25（bundle + dev server + watch） | Cocos Creator 3.8 LTS 构建管线 |
+| 测试 | vitest 3（`npm test`） | 不变，core 测试随逻辑迁移 |
+| 渲染 | Canvas 2D（preview，临时） | Cocos 组件 + Texture2D |
+| 音频 | core/music 程序生成 + WebAudio 播放（preview，临时） | 离线 ogg + AudioSource |
+| UI | DOM + style.css（preview，临时横屏） | Cocos Prefab（横屏） |
+| 存储 | localStorage（platform 适配） | wx.setStorageSync 适配 |
+| 引擎依赖 | core/data/platform 零引擎、零 DOM | 保持解耦 |
+
+tsconfig：`lib ES2020+DOM+DOM.Iterable`，`noEmit`，`resolveJsonModule`，include `core/data/platform/preview/tests`，exclude `node_modules/dist`。
+
+核心原则：**core 纯逻辑、data 纯数值、platform 纯适配，三者不 import 引擎与 DOM；preview 是临时视图，移植 Cocos 时整体重写，业务逻辑不许沉进 preview。**
+
+## 2. 目录与模块职责
+
+```
+core/        纯 TS 逻辑（可单测、可移植）
+  types.ts     全部类型定义（Stats/SkillDef/BearDef/UnlockDef/EnemyDef/StageDef/SaveData/BattleEvent...）
+  battle.ts    单熊战斗模拟 simulateBattle(bear,...)，输出事件流
+  growth.ts    等级曲线/升级费用/离线收益/战力评分/solo 强化/波间回复
+  save.ts      存档默认值/解析守卫/v1→v2 迁移/默认出战熊/取名
+  collection.ts 解锁/出战/商店购买/解锁文案
+  rng.ts       mulberry32 种子随机
+  music.ts     12 loop 规格 LOOPS + 确定性旋律/贝斯生成 + getLoop(biome,battle)（纯 TS，复用 rng）
+  loader.ts    buildGameData：JSON 数组 → Record
+data/        数值真源（JSON）
+  bears.json   熊定义数组（id/name/species/role/desc/color/base/skill/unlock）
+  enemies.json 敌人定义数组（单行文件，edit 需按单行匹配）
+  stages.json  关卡数组（id/name/biome/waves/reward，单行文件）
+  story.json   剧情 Record<key, StoryLine[]>（单行文件）
+platform/    平台适配
+  storage.ts   StorageAdapter 接口 + LocalStorageAdapter
+preview/     临时 H5 视图（横屏，移植时整体重写）
+  main.ts      入口：横屏装配（左战斗+右标签面板）、存档、挂机/挑战循环、单熊出战
+  battleView.ts 战斗回放动态铺满画布（Canvas 2D + rAF + 顿帧/溶解/boss 横幅）
+  bearDraw.ts  16×16 像素精灵表 + drawCreature（含像素溶解）
+  scenes.ts    10 生态场景程序绘制（动态网格 + 环境动效）
+  audio.ts     WebAudio 播放 core/music 12 loops + 10 音效 + 音乐/音效分离开关
+  ui.ts        DOM 组件（toast/modal/改名/对话/地图/图鉴/熊详情/关卡预览/升级/设置/头像）
+tests/       core.test.ts（32 测试：battle/growth/save/collection/sprites）+ music.test.ts（9 测试）
+docs/        GDD/STYLE/DECISIONS/PROMPTS/DESIGN/TECH
+dist/        构建产物 + 冒烟脚本（gitignore）
+```
+
+## 3. 数据流与战斗模型
+
+### 3.1 数据流
+
+```mermaid
+flowchart LR
+  J[data/*.json] --> L[loader.buildGameData]
+  L --> D[GameData]
+  S[save.ts parseSave] --> M[activeMember 单熊 TeamMember]
+  D --> B[battle.simulateBattle seed]
+  M --> B
+  B --> R[BattleResult events+units]
+  R --> V[battleView.play 按 tick 回放]
+  V --> A[audio.sfx / scenes / bearDraw]
+```
+
+战斗是**确定性模拟**：`simulateBattle(bear, stage, data, seed)`（bear 为单个 TeamMember）用 mulberry32(seed) 驱动，同 seed 同事件（有单测保证）。view 只回放事件流，不参与计算。main.ts 用 `withNames` 把 ally 单位名替换为自定义名后再交给 view。出战熊由 `save.activeBear` 决定，`activeMember()` 取 `{bearId, level}`。
+
+### 3.2 战斗常量与公式（core/battle.ts）
+
+| 常量 | 值 | 含义 |
+|---|---|---|
+| TICK_CAP | 500 | 最大 tick，超时强制结束 |
+| GAUGE_MAX | 100 | 行动条满值 |
+| CRIT_CHANCE | 0.12 | 暴击率 |
+| CRIT_MULT | 1.6 | 暴击倍率 |
+| DEF_K | 150 | 防御减伤常数 |
+
+- **单熊 1vN**：出战熊属性 = `soloStats(statsAtLevel(base, lv))`（hp×2.2 / atk×1.3 / spd×1.3，def 不变）；敌人仍 `statsAtLevel`。
+- 每 tick：每个存活单位 `gauge += spd`；`gauge >= 100` 触发行动并扣 100（while 循环，可一 tick 多次行动）。
+- 行动计数 `actions++`；`actions % skill.charge === 0` 放技能，否则普攻。
+- 减伤：`def = t.def * (1 - ignoreDef)`；`damageOf = max(1, round(atk * power * (1 - def/(def+150))))`。
+- 普攻：`dmg = max(1, round(damageOf(power=1) * variance * (crit?1.6:1)))`，`variance = 0.92 + rng()*0.16`。
+- 护盾先吸收：`hurt` 先扣 shield 再扣 hp，hp 归零 push death 事件。
+- 目标选择：敌方 `front`（存活首位）；友方 `lowest`（hp/maxHp 比例最低，单熊时即自己）。
+- 波次：敌全灭 → 非末波先回血（`waveHeal`=30% maxHp，push `skill` 事件 `skill='波间回复' kind='heal'`，view 直接显示治疗飘字+heal 音效）再 push wave 进下一波；末波清场即胜利；友全灭 → 失败。末尾必 push end 事件。
+
+### 3.3 技能六型（SkillEffect）
+
+| type | target | 计算 | 事件 kind |
+|---|---|---|---|
+| shield | ally_all | 全体友方 `shield += round(def*power)` | shield |
+| multi_hit | enemy_front | 对前排连打 hits 次 `damageOf(power)` | damage |
+| heal | ally_lowest | 血比最低友方 `hp += round(atk*power)` | heal |
+| pierce | enemy_front | `damageOf(power, ignoreDef)` | damage |
+| aoe | enemy_all | 全体敌方 `damageOf(power)` | damage |
+| haste | ally_all | 全体友方 `gauge += eff.gauge`、`hp += round(atk*healPower)` | haste |
+
+### 3.4 事件流（BattleEvent）
+
+| type | 字段 | view 表现 |
+|---|---|---|
+| wave | wave | 重生敌方精灵 + 横幅"第 N 波" |
+| attack | src/dst/dmg/crit | 前冲/受击闪白/掉血飘字/音效 hit·crit |
+| skill | src/skill/targets/amounts/kind | 技能横幅 + 按 kind 飘字 + 音效（波间回复复用此类型，skill='波间回复'） |
+| death | unit | 精灵置死/淡出/音效 death |
+| end | win | 胜利/战败横幅 + 音效 win·lose |
+
+### 3.5 养成与经济（core/growth.ts）
+
+- `LEVEL_CAP=50`，`OFFLINE_CAP_MINUTES=480`；solo 基线 `SOLO_HP=2.2 / SOLO_ATK=1.3 / SOLO_SPD=1.3 / WAVE_HEAL_RATIO=0.3`。
+- `statsAtLevel`：`k = 1 + 0.12*(lv-1)`，四项各 `round(base*k)`。
+- `soloStats(s)` = `{hp:round(hp*2.2), atk:round(atk*1.3), def:def, spd:round(spd*1.3)}`；`waveHeal(maxHp)=round(maxHp*0.3)`。
+- `upgradeCost(lv) = round(20*lv^1.35 / 5)*5`（5 币取整）。
+- `offlineGold(reward, elapsedMs) = floor(min(max(0,ms/60000),480) * reward / 5)`。
+- `powerScore = round(hp/5 + atk*2 + def*1.5 + spd)`。
+- 挂机每胜 `gold += stage.reward.gold`；首通 `bonus = reward*3`；离线收益在 boot 时结算（elapsed>90s 才弹窗）。
+
+### 3.6 存档（core/save.ts + types.SaveData，version 2）
+
+`SAVE_KEY='crazy_big_bear_save_v1'`（**故意保留 _v1 键名**，保住用户现有 localStorage 与自定义名），`SAVE_VERSION=2`，`DEFAULT_ACTIVE='chaos'`（熊 id 真源在 bears.json）。
+
+SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storySeen/lastSeen/speed/muted`（**v1 的 team 已删除**，由 activeBear+unlocked 取代）。defaultSave：gold 120、progress 0、activeBear 'chaos'、**unlocked []**（靠 boot 的 reconcileUnlocks 填充初始+里程碑）、speed 1、muted false、lastSeen Date.now()。
+
+`parseSave` 守卫：raw 空或 JSON 坏 → 默认；非对象 → 默认；`version===1` → `migrateV1`（取 team[0] 为 activeBear、unlocked 置 []、其余字段类型守卫）；`version!==2` 或 unlocked 非数组 → 默认；unlocked 过滤非字符串；activeBear 空 → DEFAULT_ACTIVE；names 非对象 → {}；muted 非布尔 → false。`levelOf` 默认 1；`customName` trim 后空 → undefined（恢复默认名）。
+
+持久化时机（main.ts）：`beforeunload`、`visibilitychange(hidden)`、以及每次金币/进度/出战/解锁/购买/改名/静音变更后 `persist()`（更新 lastSeen 后写 storage）。
+
+取名链路：默认名在 bears.json；自定义名存 `save.names[id]`（≤8 字，留空删除恢复默认）；`nameFor` 优先自定义；`storyLines` 把台词与说话人里的默认名替换为自定义名。
+
+### 3.7 收集/解锁/出战/商店（core/collection.ts）
+
+`UnlockDef`（types.ts）三型：`{type:'initial'}` / `{type:'milestone';stage:number}` / `{type:'shop';cost:number}`，挂在 `BearDef.unlock`。
+
+| 函数 | 作用 |
+|---|---|
+| `initialUnlocked(data)` | 所有 initial 熊 id |
+| `milestoneUnlocked(data, progress)` | milestone.stage ≤ progress 的熊 id |
+| `reconcileUnlocks(save, data)` | boot 调用：补初始+按 progress 补里程碑，并修正非法 activeBear（指向未解锁则取 unlocked[0]） |
+| `isUnlocked(save, id)` | 是否已解锁 |
+| `unlockOnClear(save, data, stageId)` | 首通第 stageId 关解锁对应里程碑熊，返回新增 id 数组（幂等） |
+| `buyBear(save, data, id)` | 校验 shop 型/未拥有/金币充足，扣币加 unlocked，返回 bool |
+| `setActive(save, id)` | 仅已解锁可设为出战，返回 bool |
+| `unlockText(def)` | '初始解锁' / '第N关首通解锁' / '商店 N 金币' |
+
+当前 data：chaos/chuan/mimi/huanhuan = initial；smallK = milestone 第8关；lvlv = milestone 第11关（二章雪山占位，一章 10 关故当前锁定）。**data 暂无 shop 熊**，商店购买框架已实现并有单测（mock 数据），稀有商店熊随后续章节补。
+
+## 4. view 实现要点（preview，横屏）
+
+布局（**固定 16:9 舞台缩放**，PC/手机横屏同比例）：`#app` 为固定设计分辨率 **1280×720** 舞台，`position absolute left/top 50%` + `transform translate(-50%,-50%) scale(s)`，`s=min(innerW/1280, innerH/720)`（main.fitStage，resize 监听）；视口非 16:9 时居中 letterbox（body 深色 #101810），**不铺满不拉伸**。舞台内 → topbar + `.layout`（flex row，flex 1 min-height 0，stretch）→ 左 `.battle-col`（flex 1 居中：battle-wrap + battle-bar）+ 右 `.panel`（**固定 340px**，全高：panel-tabs + panel-body flex 1 内滚动）。因舞台比例恒定，左列比例恒定 → 战斗画布铺满左列即全设备同构图。竖屏显示 `#rotate-hint`（orientation:portrait 媒体查询）提示横屏。覆盖层 dialogue/modal/toast 为 fixed，但处于 transform 祖先内 → 相对舞台定位并随缩放。字号为设计 px（topbar 20/17、panel-tab 15、map-name 15、bear-name 16、btn 15/primary 17、setting-label 16），随舞台 scale 整体缩放。
+
+- **battleView**：**动态铺满画布**（沉浸感改造）：fit() 用 `ResizeObserver`+resize 把 battle-wrap 设为左列实际宽高（`w=colW, h=colH-barH-10`，堆叠态 h=w*9/16），缓冲=w×h×dpr（dpr≤2），**不再固定 16:9 letterbox**，死区消除。逻辑坐标=this.W/this.H（CSS px），槽位/半径/字号/血条全部按 H 比例：单熊槽 `(0.26W,0.66H)`，敌 4 槽 **2×2 网格** `(0.66/0.84W, 0.52/0.80H)`（竖排紧密槽会因精灵放大互相重叠/顶进天空，故改网格拉开间距）；`radiusFor(u,H)` ally 0.13H / wolfking 0.105H / blackbear 0.095H / 其余 0.085H（英雄主体≈25% 画幅、敌人略小保证 2×2 不重叠）；单位缩放 u=H/360 驱动名字/血条/飘字/偏移。resize 时按 sprite.fx/fy 比例重布槽位。**节奏**：`TICK_MS=420`（原 240，放慢可读），`ATTACK_MS=520` 攻击三段曲线 `lungeOffset`（windup 回拉→strike 突进→recover 回收）。**攻击多样化**：melee 突进+冲击火花 burst+目标 knockback+闪白；ranged（bat）后坐+弹道 proj 飞行到目标再结算 impact；技能 damage=扩散 ring+burst、heal=上升十字光、shield=环绕 bubble；暴击 hitstop 90ms+震屏 shake 5u、技能伤害 hitstop 60ms+shake 4u、普攻 shake 2u。shake 衰减、draw 时 translate 随机偏移（先填底色防边缘露空）。死亡像素溶解 dissolve 0→1 ~330ms。结束延迟 `900/speed`。横幅 wave/skill/win/lose/boss。fx 列表（burst/proj/ring/heal/bubble）按 sdt 推进，proj 的 onDone 延迟结算伤害视觉。
+- **bearDraw**：`SPRITES` 12 种（7 熊 species + wolf/boar/bat/blackbear/wolfking），16×16 map+palette。`drawCreature(ctx,kind,_color,x,y,r,alpha,flash,dissolve)`：dissolve>0 时按 `noiseFor(kind)`（256 随机阈值缓存）逐像素绘制 `threshold>dissolve` 的像素，实现溶解；否则 drawImage 缓存 norm/white，flash 叠白。`SPECIES_NAMES` 7 种。
+- **scenes**：`drawScene(ctx,biome,w,h,t)` **动态网格**：`P=clamp(round(h/90),4,12)`、`WIDTH=round(w/P)`、`HEIGHT=round(h/P)`、**`GROUND_Y=round(HEIGHT*0.4)`（地平线抬到 40%，压缩空地）**。`X/Y` 把旧 105×80 装饰坐标铺满当前网格；sky 均分 4 带、hexWall 行列按 GROUND_Y/WIDTH 自适应。**环境动效（t 秒）**：视差云双速漂移、water sparkle 随 t 位移、torch 火苗闪、bubbles 上升、wind 横移；`ambient()` 按 biome 查 `AMBIENT` 表画中景 rock/bush + 前景草浪 tuft（sin 摆动）+ 10 个 biome 粒子（leaf/firefly/snow/ember/pollen/mist 六种运动模式）。10 生态：river/mist/outpost/swamp/thorns/cliff/hive/golden/thicket/default(forest)。
+- **audio**：单例。master 0.6 / musicBus 0.22 / sfxBus 0.5。`unlock` 建 AudioContext + 90ms 调度 lookahead 0.25s。**M1 音乐**：消费 `core/music.getLoop(biome,battle)` 返回的 `LoopData`（bpm/lead/pad/drums/ornament/long/melody[64]/bass[8]）。`setScene(biome,battle)` 按 `biome|calm/battle` key 切换 loop 并重置 step（同 key 不重置）。`playStep` 按 loop 播放：主旋律 lead 波形（triangle/square/sine）+ long 长音×3.2 + ornament 前置半音装饰音；贝斯 bar 头（battle 加 bar 中）；`drums(kind)` none/light/snare/full 四档鼓组（kick+noise 踩镲/军鼓）；`pad(kind)` water/wind 噪声垫（bar 头）+ bubble 正弦下滑气泡音。**战斗变体**=同旋律提速×1.3 + square 主音 + 鼓组升档（boss 关 bpm 保持 150 不再提速）。`sfx` 10 种。**U3**：`setMusicOn`/`setSfxOn` 分别置 musicBus/sfxBus gain（0 或默认），sfx() 在 sfxOn=false 时早退；`setMuted` 仍控 master（总静音覆盖全部）。首次 pointerdown 与 Dialogue.advance 调 unlock。
+- **core/music**：`LOOPS` 12 个 `LoopSpec`（10 biome + boss + title），每个含 root/scale（MAJOR/MINOR/DORIAN/PHRYGIAN）/bpm/lead/density/long/ornament/arp/pad/drums/prog/seed。`generateMelody` 用 mulberry32(seed) 确定性生成：motif(16 步)→A A' B A'' 结构（vary 变异 3 音、末句 cadence 落主音），hive arp 密集琶音、title 手写主题旋律；`generateBass` 按 prog 级数走根音（root-24 低八度）。`getLoop` 未知 biome 回落 forest。纯 TS 零 DOM，9 单测覆盖（长度/确定性/音阶内/battle 变体/boss/区分度/密度/回落）。
+- **ui**：`el`/toast/showModal/showNameInput/Dialogue/portrait 不变。**renderMap**（U1）：章节节点路径，biome 色点 + 名称 + 波数 + 已通/当前/锁定态，点节点 → `showStagePreview`（敌人阵容按波聚合 ×数量 Lv + 奖励，当前关给"挑战此关"）。**renderRoster**：卡片点击 → `showBearDetail`（U2：设定文案/属性成长 cur→next/出战 solo 属性/技能描述/设为出战/改名；锁定显示解锁条件，shop 给购买）。**renderUpgrade**：只列已解锁熊。**renderSettings**（U3）：音乐/音效/总静音 toggle + 默认速度 x1/x2/x4。panelHead 统一标题（无返回按钮，标签导航）。
+- **main**：`panelTab` map/roster/upgrade/settings，`setTab`/`renderPanel` 切换右面板（战斗不停）；`activeMember()` 单熊；battle-bar = 出战 chip + status + 速度钮 + 挑战钮；挂机 startFarm（`audio.setScene(stage.biome,false)`）/挑战 challenge（`audio.setScene(isBoss(stage)?'boss':stage.biome,true)`，isBoss 查 waves 敌人 kind==='wolfking'；pre/post 剧情，胜则 progress=n + unlockOnClear + bonus×3 + renderPanel 刷新地图/图鉴）；boot 先 `setScene('title',false)`（开场对话期间播标题 loop，随后 startFarm 切 biome）；音频偏好存独立键 `crazy_big_bear_settings_v1`（musicOn/sfxOn，**core SaveData 不动**），速度/总静音仍在 save；boot 首行 reconcileUnlocks。
+
+## 5. 扩展指南
+
+| 要加什么 | 改哪里 | 注意 |
+|---|---|---|
+| 新熊 | data/bears.json 追加（含 unlock）+ bearDraw 加 species 精灵 + SPECIES_NAMES | 过 sprites 测试组；id 唯一；必须配 unlock（initial/milestone/shop）；如需默认出战改 save.DEFAULT_ACTIVE |
+| 新商店熊 | bears.json unlock={type:'shop',cost:N} | buyBear 框架已就绪；图鉴自动显示购买按钮；金币不足 disabled |
+| 新关卡 | data/stages.json 追加（id/name/biome/waves/reward） | biome 须在 scenes 有分支；waves 引用 enemies id；单行文件 |
+| 新生态 | scenes.ts drawScene 加 case + stages.biome 引用 | 新颜色先入 STYLE token 表 |
+| 新敌人 | data/enemies.json 追加 + bearDraw 加 kind 精灵 | 单行文件，edit 按单行匹配；过 sprites 组 |
+| 新技能效果 | types.SkillEffect 加变体 + battle.cast 加 case + battleView.apply 加表现 | 同步更新事件 kind 与音效 |
+| 新音乐 loop | core/music.ts LOOPS 加 LoopSpec（root/scale/bpm/lead/pad/drums/prog/seed） | 已落地 12 loops；新 biome 须同时配 scenes 分支；过 music 测试组 |
+| 新存档字段 | types.SaveData + save.defaultSave + parseSave 守卫 | 破坏性变更升 SAVE_VERSION 并写迁移；现 version=2 |
+| 改熊名/熊 id | 默认名改 bears.json；玩家自定义走 save.names | 改 id 需同步 save.DEFAULT_ACTIVE、tests、story.json 说话人三处（id 是存档 levels/names/unlocked 的键） |
+| 调平衡 | data/stages.json 敌人等级（优先）或 enemies.json base | 单熊 solo 下坦克+护盾熊最适合；单 boss 波比多敌波易（波间回复），注意关卡难度倒挂 |
+
+## 6. 验证流程
+
+- 改代码后必跑 `npm test`（41 测试：core 32 + music 9）+ `npm run typecheck`；交付前 `npm run build`（现 ~60.8kb）。
+- `npm run dev` 绑 `0.0.0.0:5173`（局域网可访问），不要改回 127.0.0.1。预览 http://127.0.0.1:5173 或局域网 IP:5173。
+- 像素精灵改动必须过 tests 的 sprites 组（16 行×16 字符、字符都在调色板内、所有 species/kind 有精灵）。
+- 视觉验证用无头 Edge CDP：**dist/smoke6.mjs**（1024×640 横屏 17 检查：双栏/画布铺满战斗列无 letterbox/4 标签/地图节点/图鉴/熊详情/升级/设置/关卡预览）+ **dist/smoke7.mjs**（1376×1032 iPad 9 检查：舞台 16:9 居中 letterbox/画布放大>800/铺满左列高/画布=wrap内容区/面板全高/双栏，端口 9223 独立 profile，含战斗中帧 smoke7-action）+ **dist/smoke8.mjs**（音乐 11 检查：端口 9224，`--autoplay-policy=no-user-gesture-required`，遍历 progress 1–10 reload 播 10 biome calm loop + progress 9 挑战 boss 战，dispatch pointerdown 解锁音频后捕获 Runtime 错误）；旧 smoke5（一期竖屏）与 smoke.mjs/smoke2/3/4（4 熊）已失效。dist 被 gitignore，新克隆缺失时按 CDP 流程重写。Edge 路径 `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`，`--headless=new --remote-debugging-port=9222 --window-size=1024,640 --user-data-dir=<绝对路径>`（**相对路径启动即退出**），Node22 全局 WebSocket 连 /json 的 webSocketDebuggerUrl。等待页面就绪用轮询 DOM（`.panel-tab`）而非 Page.loadEventFired（headless 下偶发不触发）。**种子须同时重置 save 与 settings 两键**（profile 持久化，上次 toggle 的音乐开关会污染下次"音乐默认开"断言）。**smoke8 变 biome 用 evaluate 写 localStorage 再 Page.reload，勿用 addScriptToEvaluateOnNewDocument（会在每次 reload 覆盖回固定种子）**。
+- 种子存档截图技巧：用 `Page.addScriptToEvaluateOnNewDocument` 在页面脚本前写 localStorage 种子（含 storySeen '1-pre' 跳过开场对话、muted true）；或先 `Storage.prototype.setItem=()=>{}` 再 orig.call 写种子再 reload，防 beforeunload persist 覆盖。
+
+## 7. 已知坑
+
+- 清理无头 Edge 过滤条件必须同时限 `Name -eq 'msedge.exe'` 且 CommandLine 含 9222；只按 CommandLine 过滤会杀掉自己的 shell。
+- 无头 Edge `--user-data-dir` 必须绝对路径，相对路径启动即退出（报 no CDP endpoint）。
+- banner className 必须保留基类 `battle-banner`，否则样式丢失。
+- enemies.json / stages.json / story.json 是单行文件，edit 需按单行匹配。
+- 合成 `.click()` 不触发 pointerdown，audio.unlock 也放在 Dialogue.advance。
+- 音乐冒烟必须真正解锁音频：muted 种子 + 合成 click 不会建 AudioContext，调度器不跑、playStep 不被执行，"无 JS 错误"会假通过。smoke8 用 `--autoplay-policy=no-user-gesture-required` + dispatch 真实 PointerEvent 解锁，再让调度器跑够步数捕获错误。
+- core/music 战斗变体复用 calm 同一段旋律（只改 bpm/lead/drums），勿为 battle 重新生成旋律；boss loop battle 时 bpm 保持 150 不再×1.3。
+- 改 bears.json 的 id 会连带破坏 save.DEFAULT_ACTIVE、tests、story.json 说话人——三处必须同步（id 是存档 levels/names/unlocked 的键，改 id 等于换熊，旧存档对应字段失效）。
+- **vitest include 模式 `**/*.{test,spec}.?(c|m)[jt]s?(x)`**：临时探针必须命名 `*.test.ts` 才被跑（`balance.probe.ts` 不识别）；单跑 `npx vitest run tests/xxx.test.ts`。
+- **glob 工具在本 Windows 环境失效**（返回 No files found 但文件存在）；改用 read 传绝对路径（读目录列 entries），grep 正常。
+- 单熊 solo 下单 boss 波比多敌波更易（波间回复+坦克），调平衡时注意关卡难度倒挂（曾出现 s5 比 s4 易，靠提升 s5 敌人等级修正）。
+- sprites 单测曾抓出 BOAR 行 15 字符、WOLFKING 调色板缺 N——新增精灵务必跑测试。
+- battleView.update 里 `events` 是 else 块局部变量，末尾 done 判定要用 `this.result!.events.length`（曾误用块外 events 报 TS2552）。hitstop 只冻结 clock/事件推进，精灵动画与飘字仍按 sdt 更新。
+- 像素溶解 drawCreature 的 dissolve 分支逐像素绘制（噪声阈值缓存 noiseFor），dissolve>=1 直接 return；正常分支才走 drawImage 缓存。
+- 音频偏好（musicOn/sfxOn）存 preview 独立键 `crazy_big_bear_settings_v1`，不进 core SaveData（保持二期 core 零改动）；总静音/速度仍在 save。
+- 固定舞台后画布铺满左列、比例恒定（≈1.57:1，**不是 16:9**；16:9 是整个舞台），smoke 断言"铺满左列"（canvas 宽≈列宽、wrap高+bar高+10≈列高）+ 单独断言舞台 16:9 居中 letterbox。wrap 含 3px 边框，getBoundingClientRect 比 canvas 大 6px，对齐断言要扣边框。
+- 舞台用 transform scale，**clientWidth/clientHeight 返回未缩放设计 px**（battleView.fit 据此算缓冲，恒定）；getBoundingClientRect 返回缩放后 px（smoke 用）。transform 祖先使内部 position:fixed 覆盖层相对舞台定位（期望行为）。
+- 改 canvas.width/height 会重置 ctx transform，fit() 里必须重新 `setTransform(dpr,...)`+`imageSmoothingEnabled=false`；震屏 draw 前先填底色再 translate，否则边缘露空。
+- 场景/精灵尺寸全部按 H 比例（u=H/360），改画布比例时槽位用 sprite.fx/fy 分数重布，勿写死像素坐标。
+- 放大精灵后必须同步拉大槽位间距：旧竖排敌槽（y 间隔 0.13H）在精灵≈0.2H 高时互相重叠、名字被盖、首只顶进天空；改 2×2 网格（y 间隔 0.28H、x 间隔 0.18H）+ 敌人半径降到 0.085H 才不重叠。改半径/槽位任一都要目视多敌波截图。
+- 平板/大屏曾"横屏没法玩"：根因是 #app max-width 1000 居中成窄条 + 画布不放大 + 固定小字号。改铺满视口 + fit 等比放大 + 面板 clamp 全高 + 字号上调修复（smoke7 iPad 9 检查通过）。
+- `npm test` stderr "save corrupted, reset to default" 是 corrupt-save 测试故意触发，属正常。
+
+## 8. Cocos 移植映射
+
+| 现状 | Cocos 3.8 目标 |
+|---|---|
+| core/ + data/ | 原样保留（纯 TS+JSON，零改动） |
+| platform/storage LocalStorageAdapter | 换 wx.setStorageSync 适配器（接口不变） |
+| preview/battleView | Cocos 组件 + 节点回放事件流 |
+| preview/bearDraw SPRITES | 烘焙成 Texture2D / SpriteFrame |
+| preview/scenes | 场景 Prefab 或 TiledMap |
+| preview/audio WebAudio 播放 | 离线渲染 ogg + AudioSource（core/music 生成器原样保留，可离线渲染各 loop） |
+| preview/ui DOM | Cocos Prefab + Label/Button |
+| preview/main 循环 | 游戏主控制器组件 |
+| 微信构建 | landscape 横屏、主包 4MB/分包 30MB、远程配置改数值免提审 |
+
+## 9. 实施路线图
+
+目标设计（单熊 1vN + solo、收集 20 熊、横屏左战斗右面板、M1 音乐）见 DESIGN.md / GDD.md。
+
+- **一期（已完成）**：core 单熊 solo（hp×2.2/atk×1.3/spd×1.3）+ 波间回复 30% + collection 解锁/出战/商店数据模型 + save v2 迁移 + 测试重写 32 + preview 最小适配（图鉴 renderRoster + 单熊出战 chip，仍竖屏）。关卡敌人等级重调，chaos 默认出战通关曲线 lv 1/2/3/4/4/5/6/8/10/12（s1–s10）。运行时冒烟 14 检查通过。
+- **二期（已完成）**：横屏 view 重写——左战斗 640×360 + 右 320px 标签面板（地图/图鉴/升级/设置），场景网格 160×90（P=4、地平线 20% 保留）；U1 地图节点路径+关卡预览、U2 熊详情弹窗、U3 音乐/音效分离（preview 独立设置键，core 不动）、U4 顿帧/像素溶解/boss 横幅。core/data 战斗逻辑零改动。横屏冒烟 17 检查通过，build ~50.7kb。
+- **三期（已完成）**：M1 程序生成 12 loops——core/music.ts（LoopSpec×12 + 确定性旋律/贝斯生成 + getLoop），preview/audio 消费 LoopData 按 biome/battle 播放（鼓组/垫音/装饰音/长音/琶音），main setScene 接线（挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot 标题 loop）。战斗变体=同旋律提速×1.3+square+鼓组升档（boss 保持 150）。core/data 战斗逻辑零改动。music 9 单测 + 音乐冒烟 11 检查 + 回归 smoke6 17/smoke7 9 通过，build ~60.8kb。
+- 之后：Cocos 移植 → 微信小游戏 → Web/H5 → Steam → 移动端。

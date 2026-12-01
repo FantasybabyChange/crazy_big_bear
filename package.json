@@ -1,0 +1,17 @@
+{
+  "name": "crazy_big_bear",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "esbuild preview/main.ts --bundle --outfile=dist/bundle.js --servedir=. --serve=0.0.0.0:5173 --watch --sourcemap",
+    "build": "esbuild preview/main.ts --bundle --outfile=dist/bundle.js --minify",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
