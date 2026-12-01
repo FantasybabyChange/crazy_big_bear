@@ -1,6 +1,6 @@
 # 疯狂大熊 技术栈与代码实现
 
-状态：H5 预览阶段（一期单熊+收集、二期横屏 view、三期 M1 音乐已落地）　更新：2026-12-01　适用：当前 main 分支代码
+状态：Cocos 移植进行中（H5 预览三期已完成）　更新：2026-12-03　适用：当前 main 分支代码
 
 本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md。
 
@@ -211,17 +211,20 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 
 ## 8. Cocos 移植映射
 
-| 现状 | Cocos 3.8 目标 |
-|---|---|
-| core/ + data/ | 原样保留（纯 TS+JSON，零改动） |
-| platform/storage LocalStorageAdapter | 换 wx.setStorageSync 适配器（接口不变） |
-| preview/battleView | Cocos 组件 + 节点回放事件流 |
-| preview/bearDraw SPRITES | 烘焙成 Texture2D / SpriteFrame |
-| preview/scenes | 场景 Prefab 或 TiledMap |
-| preview/audio WebAudio 播放 | 离线渲染 ogg + AudioSource（core/music 生成器原样保留，可离线渲染各 loop） |
-| preview/ui DOM | Cocos Prefab + Label/Button |
-| preview/main 循环 | 游戏主控制器组件 |
-| 微信构建 | landscape 横屏、主包 4MB/分包 30MB、远程配置改数值免提审 |
+Cocos 项目路径：`bear_cocos/`（与 H5 preview 平级）。移植工具脚本在 `tools/`。
+
+| 现状 | Cocos 3.8 目标 | 进度 |
+|---|---|---|
+| core/ + data/ | 原样搬入 `bear_cocos/assets/scripts/core/` 和 `data/` | 已搬入 |
+| platform/storage | `bear_cocos/assets/scripts/platform/storage.ts`（StorageAdapter + WxStorageAdapter + createStorage 自动检测） | 已完成 |
+| preview/bearDraw SPRITES | `tools/export-sprites.mjs` 导出 12 张 16×16 PNG → `assets/textures/sprites/` | 已导出 |
+| preview/audio WebAudio | `tools/export-music.mjs` 离线渲染 12 loops WAV → `assets/audio/` | 已导出 |
+| preview/main 循环 | `assets/scripts/game/GameManager.ts`（Component，含挂机/挑战/存档/升级） | 骨架已写 |
+| preview/battleView | Cocos 组件 + 节点回放事件流 | 待写 |
+| preview/scenes | 场景 Prefab 或 TiledMap | 待写 |
+| preview/ui DOM | Cocos Prefab + Label/Button | 待写 |
+| 微信 API 类型 | `assets/scripts/wx.d.ts`（最小声明） | 已完成 |
+| 微信构建 | landscape 横屏、主包 4MB/分包 30MB | 待构建 |
 
 ## 9. 实施路线图
 
@@ -230,4 +233,5 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **一期（已完成）**：core 单熊 solo（hp×2.2/atk×1.3/spd×1.3）+ 波间回复 30% + collection 解锁/出战/商店数据模型 + save v2 迁移 + 测试重写 32 + preview 最小适配（图鉴 renderRoster + 单熊出战 chip，仍竖屏）。关卡敌人等级重调，chaos 默认出战通关曲线 lv 1/2/3/4/4/5/6/8/10/12（s1–s10）。运行时冒烟 14 检查通过。
 - **二期（已完成）**：横屏 view 重写——左战斗 640×360 + 右 320px 标签面板（地图/图鉴/升级/设置），场景网格 160×90（P=4、地平线 20% 保留）；U1 地图节点路径+关卡预览、U2 熊详情弹窗、U3 音乐/音效分离（preview 独立设置键，core 不动）、U4 顿帧/像素溶解/boss 横幅。core/data 战斗逻辑零改动。横屏冒烟 17 检查通过，build ~50.7kb。
 - **三期（已完成）**：M1 程序生成 12 loops——core/music.ts（LoopSpec×12 + 确定性旋律/贝斯生成 + getLoop），preview/audio 消费 LoopData 按 biome/battle 播放（鼓组/垫音/装饰音/长音/琶音），main setScene 接线（挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot 标题 loop）。战斗变体=同旋律提速×1.3+square+鼓组升档（boss 保持 150）。core/data 战斗逻辑零改动。music 9 单测 + 音乐冒烟 11 检查 + 回归 smoke6 17/smoke7 9 通过，build ~60.8kb。
-- 之后：Cocos 移植 → 微信小游戏 → Web/H5 → Steam → 移动端。
+- **Cocos 移植（进行中）**：已装 Cocos Creator 3.8 LTS + 微信开发者工具；Cocos 项目 `bear_cocos/` 已创建（Empty 2D 模板）；core/data/platform 已搬入；WxStorageAdapter + wx.d.ts 已写；精灵图 12 PNG + 音乐 12 WAV 已导出到 assets/；GameManager 骨架已写。**待做**：battleView 组件、scenes 背景、ui 面板、audio 管理、场景搭建、微信构建与上传。
+- 之后：微信小游戏体验版 → 正式上线 → Web/H5 → Steam → 移动端。

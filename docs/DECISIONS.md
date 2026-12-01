@@ -47,3 +47,8 @@
 | 2026-12-01 | 敌人槽位改 2×2 网格（0.66/0.84W, 0.52/0.80H）+ 敌人半径降 0.085H | 精灵放大后旧竖排槽互相重叠/名字被盖/顶进天空；用户截图指出 |
 | 2026-12-01 | 放弃铺满视口，改整游戏固定 16:9 舞台（1280×720）scale 适配居中 letterbox，PC/手机横屏同比例；竖屏 rotate-hint | 用户决策"没必要铺满屏幕，保持 pc 手机横屏比例一致"；舞台比例恒定故战斗铺满左列即全设备同构图 |
 | 2026-12-01 | 三期 M1 落地：core/music.ts 程序生成 12 loops（10 biome+boss+title，确定性 mulberry32），preview/audio 消费 LoopData 按 biome/battle 播放；战斗变体=同旋律提速×1.3+square+鼓组升档，boss 关直接 boss loop（保持 150），boot 开场播 title | M1 路线已定；零素材风格统一；music 9 单测+音乐冒烟 11+回归 smoke6/7 全绿，build 60.8kb |
+| 2026-12-03 | 发布路线确认走 Cocos Creator 3.8 LTS（跳过纯 TS 直接适配方案） | 用户选择；与 DECISIONS 技术栈决策一致；后续多端导出更方便 |
+| 2026-12-03 | Cocos 项目创建于 bear_cocos/（与 H5 preview 平级），Empty 2D 模板 | 实际路径 D:\coder\workspace\crazy_big_bear\bear_cocos |
+| 2026-12-03 | 精灵图用 tools/export-sprites.mjs 从字符画批量导出 12 张 16×16 PNG | 可重复运行，改动精灵后重新生成 |
+| 2026-12-03 | 音乐用 tools/export-music.mjs 离线渲染 12 loops WAV（22050Hz 单声道） | 先 WAV 后续可转 OGG；Cocos AudioSource 直接播放 |
+| 2026-12-03 | 存储适配用 createStorage() 自动检测微信环境，WxStorageAdapter + LocalStorageAdapter 共存 | 接口不变，H5 和微信共用 core 逻辑 |
