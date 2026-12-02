@@ -77,3 +77,4 @@
 | 2026-12-03 | 微信构建设备方向设 Landscape（写入 game.json deviceOrientation=landscape） | 用户报"微信开发工具不能横屏"；根因 profiles/wechatgame.json orientation=portrait 写进 game.json，小游戏靠它定横竖屏 |
 | 2026-12-03 | 屏幕适配须 SHOW_ALL（policy 2）留黑边，固定 1280×720 UI 不可裁切 | 引擎 v3.8.8 view.ts 枚举核实 0=EXACT_FIT/1=NO_BORDER/2=SHOW_ALL/3=FIXED_HEIGHT/4=FIXED_WIDTH；产物 policy 1=NO_BORDER 取 max 缩放会裁顶栏/侧栏，重建后须验证 policy=2 |
 | 2026-12-03 | bear_cocos 入库策略：build/ 保留跟踪跨机分享微信包，temp/profiles/library 取消跟踪并 .gitignore 忽略 | 用户选择；消除编辑器运行时 git 噪音；横屏结果体现在被跟踪的 build/game.json，跨机仍一致 |
+| 2026-12-03 | 运行时强制 SHOW_ALL：GameManager.onLoad 首行 view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL) | 真机横屏"铺太满看不完"=NO_BORDER 裁切；wechatgame builder 恒出 policy 1 且无适配旋钮，project.json 双 false 无效；运行时覆盖确定性强、全平台一致；check:cocos 加防回归 |

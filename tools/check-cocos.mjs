@@ -127,6 +127,7 @@ for (const f of files) {
   }
 }
 check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
+check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(gm), 'GameManager forces SHOW_ALL (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
 
 let missing = 0;
 for (const w of [...wanted].sort()) {

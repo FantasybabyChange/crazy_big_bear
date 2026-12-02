@@ -213,6 +213,18 @@ declare module 'cc' {
     load(path: string, cb: (err: Error | null, asset: Asset) => void): void;
   };
   export const director: { getTotalFrames(): number };
+  export class ResolutionPolicy {
+    static EXACT_FIT: number;
+    static NO_BORDER: number;
+    static SHOW_ALL: number;
+    static FIXED_HEIGHT: number;
+    static FIXED_WIDTH: number;
+  }
+  export const view: {
+    setDesignResolutionSize(w: number, h: number, policy: number | ResolutionPolicy): void;
+    getDesignResolutionSize(): Size;
+    getVisibleSize(): Size;
+  };
   export const game: {
     on(type: string, cb: (...a: any[]) => void, target?: any): void;
     off(type: string, cb?: (...a: any[]) => void, target?: any): void;

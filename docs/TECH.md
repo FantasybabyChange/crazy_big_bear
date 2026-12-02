@@ -257,7 +257,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **仓库根 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行**；真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。
 - **startScene 持久化位置未查证**：工程只有一个 main.scene，构建面板通常自动选中，但构建时须目视确认 Start Scene。
 - **微信横竖屏由 `game.json deviceOrientation` 决定**，来自构建面板 wechatgame `orientation`（落盘 `profiles/v2/packages/wechatgame.json`）。`portrait` 会让开发者工具强制竖屏裁切横屏内容；本作必须 `landscape`。改完须重建并复核产物 game.json。
-- **适配策略 `settings.json screen.designResolution.policy` 枚举**（v3.8.8 `cocos/ui/view.ts` 核实）：`0=EXACT_FIT 1=NO_BORDER 2=SHOW_ALL 3=FIXED_HEIGHT 4=FIXED_WIDTH`。固定 1280×720 UI 必须 SHOW_ALL(2) 留黑边；NO_BORDER(1) 取 max 缩放会裁顶栏/侧栏。project.json 双 false 是标准 Show All，但产物可能不一致，重建后须验证 policy=2。
+- **适配策略 `settings.json screen.designResolution.policy` 枚举**（v3.8.8 `cocos/ui/view.ts` 核实）：`0=EXACT_FIT 1=NO_BORDER 2=SHOW_ALL 3=FIXED_HEIGHT 4=FIXED_WIDTH`。固定 1280×720 UI 必须 SHOW_ALL(2) 留黑边；NO_BORDER(1) 取 max 缩放会裁顶栏/底栏。**wechatgame builder 恒出 policy 1、构建面板无适配旋钮、project.json 双 false 无效** → `GameManager.onLoad` 首行 `view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL)` 运行时强制（Canvas 监听 design-resolution-changed 自动重对齐）；check:cocos 有防回归断言。
 - 本机无 rg 命令（用 grep 工具或 PowerShell Select-String）；GitHub raw 可访问（查证引擎源码用）。
 
 ## 8. Cocos 移植映射

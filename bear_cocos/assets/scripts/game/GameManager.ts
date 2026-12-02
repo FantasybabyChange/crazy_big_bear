@@ -7,6 +7,7 @@ import {
   JsonAsset,
   Label,
   Node,
+  ResolutionPolicy,
   Sprite,
   SpriteFrame,
   Texture2D,
@@ -14,6 +15,7 @@ import {
   game,
   input,
   resources,
+  view,
 } from 'cc';
 import { simulateBattle } from '../../core/battle';
 import { buyBear, isUnlocked, reconcileUnlocks, setActive, unlockOnClear, unlockText } from '../../core/collection';
@@ -95,6 +97,7 @@ export class GameManager extends Component {
   private ready = false;
 
   onLoad(): void {
+    view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL);
     this.storage = createStorage();
     this.save = parseSave(this.storage.get(SAVE_KEY));
     this.loadSettings();

@@ -152,7 +152,7 @@ bear_cocos/
 **横屏与适配的两个独立开关（2026-12-03 核实）**：
 - **横竖屏**由构建面板 wechatgame 的 `orientation` 决定，落盘 `profiles/v2/packages/wechatgame.json` → `builder.options.wechatgame.orientation`，构建时写进产物 `build/wechatgame/game.json` 的 `deviceOrientation`。微信小游戏靠 `game.json` 定横竖屏，`portrait` 会让开发者工具强制竖屏、横屏内容被裁。本作必须 `landscape`。
 - **适配策略**由产物 `src/settings.json` → `screen.designResolution.policy` 决定，引擎 `cocos/ui/view.ts` 直接当 `ResolutionPolicy` 用：`0=EXACT_FIT 1=NO_BORDER 2=SHOW_ALL 3=FIXED_HEIGHT 4=FIXED_WIDTH`。本作 UI 是写死的 1280×720 布局，**必须 SHOW_ALL(2) 留黑边**；NO_BORDER(1) 取 max 缩放，在非 16:9 横屏手机上会裁掉顶栏/侧栏。
-- **验证门**：重建后读 `build/wechatgame/game.json` 应 `landscape`、`src/settings.json` `policy` 应 `2`。曾出现 project.json 双 false（标准 Show All）但产物 policy=1 的不一致，重建后务必复核。
+- **验证门**：重建后读 `build/wechatgame/game.json` 应 `landscape`。**policy 不要指望产物=2**：wechatgame builder 恒出 `policy:1`(NO_BORDER)，project.json 双 false 也无效，构建面板无适配旋钮。故在 `GameManager.onLoad` 首行运行时强制 `view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL)`（发 design-resolution-changed，Canvas 自动重对齐 letterbox）。真机/预览应见完整 UI + 黑边。
 
 ### 3.9 引擎模块裁剪
 `engine.json` 关闭：rich-text / physics-2d / physics-2d-box2d / profiler / particle-2d / video / webview / tiled-map / spine / spine-3.8 / dragon-bones（同时修掉了 physics-2d 与 box2d 的矛盾配置）。
@@ -375,7 +375,9 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 **连带隐患**：产物 `src/settings.json` `screen.designResolution.policy:1`（NO_BORDER，取 max 缩放裁切），而 project.json 是双 false（标准 Show All）。本作固定 1280×720 UI 必须 SHOW_ALL(2) 留黑边，NO_BORDER 即便横屏也会裁顶栏/侧栏。
 
-**修复**：构建面板 orientation 改 Landscape（已预置 profiles 文件）；设计分辨率保持 1280×720 / Show All；重新构建生成。**验证门**：`game.json`=landscape、`settings.json` policy=2；若 policy 仍 1 再查 builder 小游戏适配映射。微信工具重新导入 `bear_cocos/build/wechatgame`。
+**修复**：构建面板 orientation 改 Landscape（已预置 profiles 文件）；重新构建生成；微信工具重新导入 `bear_cocos/build/wechatgame`。
+
+**真机复测（第五轮）**：横屏已生效但"铺太满、看不完所有界面"——缺顶栏/战斗底栏、地图只到第 7 关，即 NO_BORDER 按宽缩放裁掉上下。确认 wechatgame builder 恒出 policy 1、构建面板无适配旋钮、project.json 双 false 无效。**最终修复**：`GameManager.onLoad` 首行 `view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL)` 运行时强制留黑边（import view/ResolutionPolicy；cc.d.ts 桩补声明；check:cocos 加防回归断言）。黑边色=相机 clearColor（现 #1B2A20）。
 
 ### 经验总结
 
@@ -386,4 +388,4 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - **静态校验的约定必须与运行时约定一致**：check-cocos 曾用错误短路径约定验证错误代码而全绿；校验脚本自身也要 review，资源加载失败必须打日志。
 - **Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame**：默认 TRIMMED 会把节点缩到图片 rect，后设 CUSTOM 不恢复；Cocos 特有语义，Canvas2D 没有。
 - **预览设备模拟不缩放适配窗口**（preview-app/ui.js 核实）：选 iPad 等设备时画布按设备分辨率 1:1 渲染，浏览器窗口更小则裁切，看似"比例不对"。1280×720 设计选设备下拉第一项 "Design Resolution (1280X720)" 或 WebpageFullScreen；微信真机构建不受影响。
-- **横竖屏与适配策略是两个独立开关**：横竖屏看 `game.json deviceOrientation`（来自构建面板 orientation）；裁切/留黑边看 `settings.json screen.designResolution.policy`（引擎 view.ts 当 ResolutionPolicy 用）。固定布局 UI 必须 landscape + SHOW_ALL(2)，二者都要在重建后复核产物，不能只看 project.json。
+- **横竖屏与适配策略是两个独立开关**：横竖屏看 `game.json deviceOrientation`（来自构建面板 orientation）；裁切/留黑边看 `settings.json screen.designResolution.policy`（引擎 view.ts 当 ResolutionPolicy 用）。固定布局 UI 必须 landscape + SHOW_ALL(2)。**小游戏 builder 恒出 NO_BORDER(1) 且无 GUI 旋钮**，靠运行时 `view.setDesignResolutionSize(..., SHOW_ALL)` 覆盖，别指望改 project.json 或产物 policy。
