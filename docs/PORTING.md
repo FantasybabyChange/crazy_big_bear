@@ -303,3 +303,38 @@ scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer sce
 | `npm run check:cocos` | 静态结构校验 + cc 类型桩检查 |
 
 改精灵/音乐后重跑对应导出 + `assets:cocos` + `check:cocos`。
+
+## 8. Cocos 编辑器调试与修复记录（2026-12-03）
+
+代码搬入 Cocos Creator 3.8.8 后首次运行遇到 3 个问题，逐一修复：
+
+### 问题 1：`Missing class` / `Script attached to 'GameRoot' is missing or invalid`
+
+**现象**：编辑器 Console 报 `Can not find class 'e1zsZjz45FNrpXoBbijNMP'`，Inspector 显示 `cc.MissingScript` + "Script compilation fails"。场景文件 `main.scene` 中 `__type__` 引用的类 ID 与报错一致，UUID 与 `GameManager.ts.meta` 匹配——**场景引用正确，但脚本编译失败导致类未注册**。
+
+**根因**：`assets/scripts/wx.d.ts` 文件中的 `declare const wx: {...}` 全局声明与 Cocos 内部编译器冲突，阻塞了整个 `scripts/` 目录的编译链。`npx tsc --noEmit` 零错误（标准 TS 编译器没问题），但 Cocos 自己的编译管线处理不了 `assets/` 内的 `.d.ts` 全局声明。
+
+**修复**：
+1. `wx.d.ts` 从 `assets/scripts/` 移到 `bear_cocos/types/`（assets 外）
+2. `platform/storage.ts` 中 `wx.getStorageSync` 等直接引用改为 `(globalThis as any).wx?.getStorageSync`（安全访问，不依赖全局类型声明）
+
+### 问题 2：`Cannot read properties of null (reading 'setContentSize')`
+
+**现象**：脚本编译通过后运行时报错，在 `Ui.ts` 的 `mkNode` 函数里 `getComponent(UITransform)` 返回 `null`。
+
+**根因**：`new Node()` 创建的节点在 Cocos 编辑器预览环境中不一定自带 `UITransform` 组件（`getComponent` 返回 `null`，用 `!` 非空断言直接崩）。
+
+**修复**：`Ui.ts` 的 `mkNode` 和 `mkScroll` 改为 `getComponent(UITransform) ?? addComponent(UITransform)`，确保组件存在。
+
+### 问题 3：`Unexpected screen orientation: 13`
+
+**现象**：编辑器 Console 一直有方向警告。
+
+**处理**：非致命警告，构建微信小游戏时在 `game.json` 设 `deviceOrientation: "landscape"` 即可消除。
+
+### 经验总结
+
+- **Cocos 编译器 ≠ tsc**：`npx tsc --noEmit` 通过不代表 Cocos 能编译。Cocos 有自己的编译管线，对 `assets/` 内的 `.d.ts` 文件处理方式不同。
+- **`assets/` 内不要放 `.d.ts` 全局声明文件**：类型声明文件放 `assets/` 外（如 `types/`），或用 `declare global` + `export` 使其成为模块。
+- **`getComponent` 可能返回 `null`**：动态创建的节点不保证有组件，用 `?? addComponent()` 兜底。
+- **场景组件引用失效时**：先检查 `.meta` 文件 UUID 与场景 `__type__` 是否匹配（匹配 = 脚本编译问题；不匹配 = 重新挂载组件）。

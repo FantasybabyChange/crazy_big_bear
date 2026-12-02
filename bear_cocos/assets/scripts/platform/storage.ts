@@ -25,7 +25,7 @@ export class LocalStorageAdapter implements StorageAdapter {
 export class WxStorageAdapter implements StorageAdapter {
   get(key: string): string | null {
     try {
-      const v = wx.getStorageSync(key);
+      const v = (globalThis as any).wx?.getStorageSync(key);
       return v || null;
     } catch (e) {
       console.warn('wx storage read failed', e);
@@ -35,7 +35,7 @@ export class WxStorageAdapter implements StorageAdapter {
 
   set(key: string, value: string): void {
     try {
-      wx.setStorageSync(key, value);
+      (globalThis as any).wx?.setStorageSync(key, value);
     } catch (e) {
       console.warn('wx storage write failed', e);
     }
@@ -43,7 +43,8 @@ export class WxStorageAdapter implements StorageAdapter {
 }
 
 export function createStorage(): StorageAdapter {
-  if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
+  const wx = (globalThis as any).wx;
+  if (wx && typeof wx.setStorageSync === 'function') {
     return new WxStorageAdapter();
   }
   return new LocalStorageAdapter();

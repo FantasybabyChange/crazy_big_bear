@@ -65,3 +65,6 @@
 | 2026-12-03 | Button CLICK 冒泡冲突用帧号守卫 clickedThisFrame() 解决；Transition.SCALE 的 target 设背景子节点 | CLICK 与父节点 TOUCH_END 同帧双触发致卡片误触；target 设自身 zoomScale<1 会 touchCancel |
 | 2026-12-03 | H5 的 setTimeout 全改 Cocos 机制：挂机间隔用 update(dt) farmDelay 倒计时，一次性延迟用 scheduleOnce | 组件生命周期内可控，避免场景切换后定时器泄漏 |
 | 2026-12-03 | assets/core 与 assets/resources/data 是根 core/data 的逐字副本，改真源须两边同步 | 保持 core 零 cc/零 DOM 与 41 单测在工程外跑；同步后跑 assets:cocos + check:cocos |
+| 2026-12-03 | wx.d.ts 从 assets/scripts/ 移到 bear_cocos/types/（assets 外） | assets/ 内的 .d.ts 全局声明阻塞 Cocos 编译链，报 "Script compilation fails"；tsc 通过但 Cocos 编译器不认 |
+| 2026-12-03 | platform/storage.ts 的 wx 引用改 (globalThis as any).wx 安全访问 | 移除 wx.d.ts 后裸 wx 引用报找不到类型；运行时 typeof 探测不受影响 |
+| 2026-12-03 | Ui.ts mkNode/mkScroll 的 getComponent(UITransform) 改 ?? addComponent(UITransform) | new Node() 在 Cocos 编辑器预览中不保证自带 UITransform，! 断言导致 setContentSize 空引用崩 |

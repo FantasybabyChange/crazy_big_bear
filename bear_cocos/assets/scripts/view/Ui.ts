@@ -91,7 +91,8 @@ export function mkNode(name: string, parent: Node, w = 0, h = 0, x = 0, y = 0): 
   const n = new Node(name);
   n.layer = Layers.Enum.UI_2D;
   parent.addChild(n);
-  n.getComponent(UITransform)!.setContentSize(w, h);
+  const ut = n.getComponent(UITransform) ?? n.addComponent(UITransform);
+  ut.setContentSize(w, h);
   n.setPosition(x, y, 0);
   return n;
 }
@@ -208,7 +209,7 @@ export function mkScroll(parent: Node, w: number, h: number, x: number, y: numbe
   const view = mkNode('view', root, w, h, 0, 0);
   view.addComponent(Mask);
   const content = mkNode('content', view, w, h, 0, h / 2);
-  content.getComponent(UITransform)!.anchorY = 1;
+  (content.getComponent(UITransform) ?? content.addComponent(UITransform)).anchorY = 1;
   const layout = content.addComponent(Layout);
   layout.type = Layout.Type.VERTICAL;
   layout.resizeMode = Layout.ResizeMode.CONTAINER;

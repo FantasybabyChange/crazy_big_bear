@@ -232,6 +232,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - 放大精灵后必须同步拉大槽位间距：旧竖排敌槽（y 间隔 0.13H）在精灵≈0.2H 高时互相重叠、名字被盖、首只顶进天空；改 2×2 网格（y 间隔 0.28H、x 间隔 0.18H）+ 敌人半径降到 0.085H 才不重叠。改半径/槽位任一都要目视多敌波截图。
 - 平板/大屏曾"横屏没法玩"：根因是 #app max-width 1000 居中成窄条 + 画布不放大 + 固定小字号。改铺满视口 + fit 等比放大 + 面板 clamp 全高 + 字号上调修复（smoke7 iPad 9 检查通过）。
 - `npm test` stderr "save corrupted, reset to default" 是 corrupt-save 测试故意触发，属正常。
+- **Cocos 编译器 ≠ tsc**：`npx tsc --noEmit` 通过不代表 Cocos 能编译。`assets/` 内的 `.d.ts` 全局声明（如 `declare const wx`）会阻塞 Cocos 编译链报 "Script compilation fails"，tsc 却零错误。类型声明文件放 `assets/` 外。详见 PORTING.md 第 8 节。
 
 ### Cocos 侧坑（bear_cocos，本轮已踩并修复）
 
