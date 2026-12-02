@@ -295,5 +295,18 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **二期（已完成）**：横屏 view 重写——左战斗 640×360 + 右 320px 标签面板（地图/图鉴/升级/设置），场景网格 160×90（P=4、地平线 20% 保留）；U1 地图节点路径+关卡预览、U2 熊详情弹窗、U3 音乐/音效分离（preview 独立设置键，core 不动）、U4 顿帧/像素溶解/boss 横幅。core/data 战斗逻辑零改动。横屏冒烟 17 检查通过，build ~50.7kb。
 - **三期（已完成）**：M1 程序生成 12 loops——core/music.ts（LoopSpec×12 + 确定性旋律/贝斯生成 + getLoop），preview/audio 消费 LoopData 按 biome/battle 播放（鼓组/垫音/装饰音/长音/琶音），main setScene 接线（挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot 标题 loop）。战斗变体=同旋律提速×1.3+square+鼓组升档（boss 保持 150）。core/data 战斗逻辑零改动。music 9 单测 + 音乐冒烟 11 检查 + 回归 smoke6 17/smoke7 9 通过，build ~60.8kb。
 - **Cocos 移植（代码已完成，待构建验证）**：审计用户自移植的 `bear_cocos/` 并修复 9 类问题（无 .scene / core 导入路径错 / levelOf 导入错 / 数据未加载 / 渲染·UI·音频全缺 / WAV 超包 / 精灵 linear 过滤 / engine.json 臃肿矛盾 / setTimeout）。产物：`assets/main.scene`、GameManager 完全重写（约 640 行）、Ui/Background/BattleView/AudioMgr 四组件、32 mp3（1493KB）、12 精灵 meta 修正、project.json designResolution、engine.json 裁剪、storage typeof 探测、`tools/check-cocos.mjs` + `tools/cocos-check/` 验证工具、package.json 三个新脚本。验证：41 测试 + typecheck + build 60.8kb + esbuild bundle + check:cocos 全绿。**剩余（用户侧）**：装 Cocos 3.8.8 + 微信开发者工具 → 打开 bear_cocos → 构建 wechatgame（确认 Start Scene=main.scene、AppID 填自己注册的（占位符 wxd1001b264cb4f3a2/wx6ac3f5090a6b99c5 不可上传）、orientation=Landscape）→ 微信开发者工具打开 `bear_cocos/build/wechatgame` → 真机预览验收 → 上传设体验版。详见 PORTING.md 阶段 7。
-- **剧情与游戏性提升（等用户给方向）**：用户表态"先这样 我再看看剧情和游戏性的提升优化"，DESIGN.md 第 2 节 C1-C4 提案待讨论，不擅自改 data/story.json 与玩法数值。
+- **第一章内容重构（方向已定，六阶段待执行）**：2026-12-03 第四轮用户拍板转向「逃离蜂蜜血汗工厂」职场讽刺黑色幽默。诊断根因见 DESIGN.md 第 2 节（趣味性=玩家无真决策、故事性=与玩法零耦合，非内容量问题）。设计定稿：荒诞混搭视觉 / 蜂蜜库存硬压力（摸鱼恢复·加班消耗，归零重置本章保留养成）/ 装备 3 槽位 / 敌人特性护甲·再生·boss双阶段 / 手动技能时机 / Chapter 可扩展模板不定总数。
+
+| 阶段 | 内容 | 关键风险 |
+|---|---|---|
+| 1 | **叙事与数据重包装**：~~先补 data 副本 drift 校验 + data 同步脚本~~（已完成，见下）；再改 bears/enemies/stages/story 文案（id/数值/技能机制全不动）；STYLE 办公室 token 已入表 | 低。story speaker 必须逐字等于 bears.name（chaos 保留原名故不用动）；41 测试不断言文案应仍全绿 |
+| 2 | **战斗架构改造（路线甲）**：battle.ts → `createBattle/step/cast` 交互式步进；BattleView 从事件回放改状态驱动；技能就绪 UI；**保留 `simulateBattle` 作挂机/离线纯函数结算** | 高。41 测试重写；core 副本同步；双模共用同一套规则 |
+| 3 | **敌人特性 + 装备**：护甲/再生/boss双阶段；装备 3 槽位 9-12 件 + 领导掉落 + 金币购买；SaveData 扩字段 + 旧档迁移 | 中-高。存档版本迁移；召唤留第二章（需 core 动态增员） |
+| 4 | **蜂蜜库存 + 本章重置**：消耗恢复规则、重置流程、已通关跳过 | 中。与离线收益结算对齐，离线必须永远正收益 |
+| 5 | **视觉荒诞混搭**：Background 按 STYLE 办公室 token 与元素清单叠加 | 中。矢量重绘量 |
+| 6 | **章节框架抽象**：Chapter 模板，data 支持多章，biome 章内轮换，为雪原分厂铺路 | 中。数据结构向后兼容 |
+
+- **阶段 1 前置工具（已完成 2026-12-03）**：`tools/sync-cocos.mjs`（`npm run sync:cocos`）同步 core→assets/core 与 data→assets/resources/data，按归一化内容比对避免 CRLF/LF 无谓改动，保留既有 meta uuid、清理孤儿副本；`check-cocos.mjs` 的 `checkCopy()` 对两组副本统一做 drift/缺失/孤儿校验（已负向验证）。另修 `export-sprites.mjs` 的 OUT_DIR 仍指向已废弃的 `assets/textures/sprites`（会造出无 meta 孤儿目录），改为 `assets/resources/sprites`，并把 SPRITES/encodePNG 导出 + main 守卫以便复用。
+- **微信头像（已产出）**：`tools/export-icon.mjs`（`npm run icon [scale]`）复用 export-sprites 的 SPRITES 真源，输出 `store/icon-144.png`（144×144 RGBA PNG，1.0KB）。规格与取舍见 STYLE.md「商店头像」。
+- **发布（并行进行中）**：用户已申请到 AppID，**微信开发者工具尚未安装是 critical path**。本轮先发旧内容（温馨蜂蜜森林版）体验版给朋友测技术稳定性，新设计并行落实文档。完整流程/隐私指引文案/朋友测试清单见 PORTING.md 阶段 7-8。
 - 之后：微信小游戏体验版 → 正式上线 → Web/H5 → Steam → 移动端。

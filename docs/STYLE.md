@@ -13,7 +13,18 @@
 - 关闭平滑：ctx.imageSmoothingEnabled=false；canvas CSS image-rendering: pixelated
 - 场景网格：P=4，画布 420×320 → 105×80 格；地平线 GROUND_Y=16（64px），其下整片为战场地面
 - 新精灵流程：写字符图 → 补调色板 → 跑 tests 的 sprites 组（校验 16 行×16 字符、字符都在调色板内）
-- **Cocos 侧（已落地）**：`tools/export-sprites.mjs` 导出 12 张 16×16 PNG 到 `bear_cocos/assets/resources/sprites/`；meta 必须 `minfilter/magfilter: "nearest"` + `mipfilter: "none"`（**3.8.8 无 `POINT` 枚举键，写 `point` 会致精灵全不可见**）+ **`trimType:none`**（trimX/Y=0、width/height=raw、offset 0、vertices 重算）+ **`packable:false`**（防动态图集渗色）。默认 auto trim 会裁透明边导致尺寸/锚点漂移。运行时再 `setFilters(NEAREST,NEAREST)` 双保险。改精灵后重跑导出 + `npm run assets:cocos` + `npm run check:cocos`。
+- **Cocos 侧（已落地）**：`tools/export-sprites.mjs` 导出 12 张 16×16 PNG 到 `bear_cocos/assets/resources/sprites/`；meta 必须 `minfilter/magfilter: "nearest"` + `mipfilter: "none"`（**3.8.8 无 `POINT` 枚举键，写 `point` 会映射 undefined → 产物 texture base="NaN,NaN,..."**；运行时 `setFilters` 已兜底故不必然致精灵不可见，详见 PORTING 问题 9 因果更正）+ **`trimType:none`**（trimX/Y=0、width/height=raw、offset 0、vertices 重算）+ **`packable:false`**（防动态图集渗色）。默认 auto trim 会裁透明边导致尺寸/锚点漂移。运行时再 `setFilters(NEAREST,NEAREST)` 双保险。改精灵后重跑导出 + `npm run assets:cocos` + `npm run check:cocos`。
+
+## 商店头像（微信小游戏 icon）
+
+产物 `store/icon-144.png`，生成 `npm run icon [scale]`（`tools/export-icon.mjs`，复用 `export-sprites.mjs` 导出的 SPRITES 真源，不另画一份）。
+
+- 规格：144×144、8bit RGBA PNG、1.0KB（微信要求 <2MB）。全出血方形，不做圆角（由平台裁）。
+- 阵容：四只初始熊 chaos(brown) / mimi(panda) / chuan(sun) / huanhuan(sloth)，2×2。左上主角、右上熊猫黑白对比、左下马来熊橙胸斑作暖色焦点、右下懒熊奶油面罩。
+- 色板全部复用现有 token，无新色：底 gold-hi `#F5C542` 平涂，描边与外框 ink `#1F150C`。**禁渐变/软阴影**（本文件第 4 行），故用 1 源像素硬描边（8 邻域膨胀剪原掩码）而非投影。
+- 构图：sprite 16×16 外扩 1 源像素描边 → 18×18 盒，scale=4 → 72px 盒，2×2 恰好铺满 144（margin=(size−2×cell)/3=0），外框 3px。
+- **scale 取舍已实测**：scale=3（48px 熊、12px 留白）在 432 放大图更清爽，但按真实显示尺寸 64/48 降采样对比后，scale=4 的四熊仍可辨且更醒目，scale=3 退化成「大片黄底+四个小点」。故定 scale=4，接受边缘紧凑。对比脚本 `dist/icon-compare.mjs`（dist 被 gitignore，需要时重写）。
+- 改精灵后重跑 `npm run icon`；头像不入 bear_cocos/assets（避免占微信主包与 meta 负担）。
 
 ## UI 色板 token
 
@@ -67,6 +78,38 @@
 | hive | 蜂巢墙 #C9A227/#6B4F10 | #D8B23A / #B8922A |
 | golden | 蜂巢墙 #FFE9A8/#C9A227 | #F5D78A / #D8B54A |
 
+## 办公室 token（第一章血汗工厂，阶段 5 启用）
+
+荒诞混搭：保留现有 biome 自然色板作底，叠加办公室元素。新颜色先入本表再进 `Ui.ts` 的 T 表与 `Background.ts`。
+
+| token | 值 | 用途 |
+|---|---|---|
+| office-partition | #8A8F94 | 工位隔板冷灰 |
+| office-light | #F2F5E8 | 日光灯管冷白 |
+| office-screen | #3A5A6B | 显示器暗蓝屏 |
+| office-toner | #2A2A2E | 碳粉黑（打印机房迷雾） |
+| office-paper | #E8E4D8 | 纸张/周报白 |
+| office-conveyor | #4A4E52 | 传送带金属灰 |
+| office-coffee | #5A3A22 | 咖啡褐（续命装备） |
+| office-clock | #C0392B | 打卡机红（与 blackbear 疤同值） |
+
+复用现有 token：工牌金 = gold #C9A227；屏幕光 = blue #7FB3D5；加班警示 = red #EF5350；键盘/机箱深底 = ink #1F150C。
+
+**各 biome 叠加元素清单（阶段 5 实施依据）**
+
+| biome | 自然底 | 叠加办公室元素 |
+|---|---|---|
+| forest 工位区 | 森林 | 成排工位隔板 + 显示器蓝光 + 日光灯管 |
+| thicket 会议室迷宫 | 灌木 | 会议桌 + 白板 + 投影仪光束 |
+| river 茶水间 | 溪谷 | 饮水机 + 咖啡机 + 水槽 |
+| mist 打印机房 | 迷雾 | 打印机阵列 + 碳粉雾 + 纸堆 |
+| outpost 主管办公室门口 | 哨卡 | 门禁打卡机 + 磨砂玻璃门 + 主管铭牌 |
+| swamp 需求沼泽 | 沼泽 | 漂浮的需求单 + 变更便签 + 淹没的键盘 |
+| thorns 绩效荆棘岭 | 荆棘 | 360 评估表荆棘 + KPI 刻度刺 |
+| cliff 加班悬崖 | 悬崖 | 深夜工位灯海 + 窗外月亮 + 加班打卡钟 |
+| hive 格子间矩阵 | 蜂巢 | 六边形格子间矩阵 + 传送带 |
+| golden 顶层金色会议室 | 金色蜂巢 | 落地窗 + 长会议桌 + 老板椅 + 蜂蜜保险柜 |
+
 ## UI 规格
 
 圆角 ≤6px（按钮 4、卡片 6）；硬阴影 0 3px 0 深色，按下 translateY(2px) 阴影减到 1px；描边 2-3px solid 深色；不用渐变与模糊。
@@ -92,4 +135,10 @@ Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位*
 
 ## 文案
 
-不用 emoji；状态用文字（已完成/待验证）；剧情语气轻松冒险童话，熊性格见 data/story.json。
+不用 emoji；状态用文字（已完成/待验证）。
+
+**第一章调性（2026-12-03 转向）**：职场讽刺黑色幽默，表面温馨底下荒诞。熊性格保留（chaos 憨厚老实、川宝暴躁、强熊温柔、幻幻慢吞吞精准、小k 元气、绿绿冷面），但身份换成工种，吐槽点来自职场现实（背锅/需求三连/画饼/甩锅/删库跑路/PUA/福报）。
+
+禁止：说教、真·丧、影射真实公司或人物。梗要落在处境上，不落在具体企业上。
+
+剧情语气与台词真源见 data/story.json（阶段 1 重写，目标 10 关全覆盖、打破「旁白+四人各一句」格式）。

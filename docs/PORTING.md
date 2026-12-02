@@ -219,8 +219,13 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - [x] 离线收益弹窗 / 速度切换 / 出战切换 / 升级 / 购买 / 改名 / 静音
 - [ ] 验收：完整核心循环跑通（**需 Cocos 运行**）
 
-### 阶段 7 构建与微信调试（用户侧，未开始）
-- [ ] Cocos 构建 wechatgame（AppID / orientation=Landscape）
+### 阶段 7 构建与微信调试（用户侧，进行中）
+
+- [x] Cocos Creator 3.8.8 本机已装
+- [x] 用户已申请到微信小游戏 AppID（值未记录到文档，audit:build 只校验非占位符）
+- [ ] 安装微信开发者工具（**critical path，尚未安装**）
+- [ ] Cocos 构建 wechatgame（自己的 AppID / orientation=landscapeRight / outputName=wechatgame）
+- [ ] `npm run audit:build` 全绿（预期 0 FAIL + 12 WARN）
 - [ ] 微信开发者工具打开 `bear_cocos/build/wechatgame`，预览扫码
 - [ ] 真机测试（iOS/Android 横屏、性能、包体）
 - [ ] 主包 < 4MB 校验
@@ -239,11 +244,68 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 **注意：仓库根目录的 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行。真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。**
 
-### 阶段 8 发布（用户侧）
-- [ ] 上传代码 → 后台设体验版 → 朋友扫码试玩
-- [ ] 收集反馈调优
+#### AppID 必须走 GUI 改（已核实的坑）
+
+`bear_cocos/profiles/v2/packages/wechatgame.json` 里有**两处** appid：`builder.options.wechatgame.appid` 与 `builder.taskOptionsMap.<taskId>.appid`（按构建任务缓存）。外部只改 `options` 会被任务缓存覆盖，且 profiles 由编辑器托管、外部改动可能被回写。**必须在构建面板 GUI 填 AppID 后重新构建。**
+
+`builder.common.outputName` 当前已是 `wechatgame`；旧 `build/wechatgame` 目录已删除，故下次构建产出干净的 `build/wechatgame`，不再带 `-001` 后缀。磁盘上遗留的 `build/wechatgame-001` 是占位 appid 旧包，**不能直接上传**。
+
+#### 微信开发者工具安装（尚未安装）
+
+官方下载页 `https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html` → 稳定版 Stable → Windows 64 → 安装后**用管理员微信登录**（不是测试号）。
+
+本机核实：`C:\Program Files (x86)\Tencent` 为空、开始菜单无快捷方式、`~/.CocosCreator/profiles/v2/editor/settings.json` 只有 metrics 无外部程序路径 → 确认未安装。
+
+**微信测试号不能上传代码、不能生成体验版**，只能开发者工具「预览」+「真机调试」，预览二维码约 25 分钟过期。必须正式注册的小游戏账号。
+
+### 阶段 8 发布体验版（用户侧，本轮目标：先发旧内容测稳定性）
+
+**本轮发布的是现有温馨蜂蜜森林版**（用户拍板），用于验证技术稳定性；血汗工厂新内容并行落实文档，下一版再推。
+
+- [ ] 后台确认服务类目已设为小游戏（**不可逆**）
+- [ ] 后台配置用户隐私保护指引（上传可能要求先配）
+- [ ] 上传代码 `0.1.0` → 版本管理 → 开发版本 → **选为体验版**
+- [ ] 成员管理 → 体验成员 → 添加朋友微信号
+- [ ] 发体验版二维码，收集反馈
 - [ ] 正式提审：软著 + 自审报告 + 类目资质
 - [ ] 审核通过上线
+
+#### 体验版机制（已核实）
+
+本地代码 → 上传 → 开发版本 → 后台「选为体验版」→ 固定二维码（长期有效）。**免审核、免资质、免软著**，但**仅「体验成员」名单内微信号可扫**，搜不到、不能公开传播。
+
+名额有上限（个人主体常见说法 15 人，**以后台成员管理页实际显示为准**）。目标 6-15 人**正好卡边界**，先确认剩余名额再拉人。
+
+**每次改代码需重新构建 → 重新上传 → 重新选为体验版**（不自动继承）。
+
+注册流程（已完成）：mp.weixin.qq.com → 立即注册 → 帐号类型「小程序」（小游戏无独立入口）→ 未注册过公众平台的邮箱 → 主体类型个人 + 身份证 + 手机号 + 未绑过其他小程序管理员的微信号 → 后台 设置→基本设置→服务类目 选小游戏 → AppID 在 设置→基本设置→帐号信息。软著+自审自查报告只在**正式提审上线**时才要。
+
+#### 用户隐私保护指引文案（可直接用）
+
+本作仅使用 `wx.getStorageSync` / `wx.setStorageSync` 在用户设备本地保存游戏进度（金币、等级、关卡进度、解锁熊、自定义名字、音频偏好）。
+
+**不发起任何网络请求、不获取用户信息、不登录、不分享、不收集任何个人信息、不使用位置/相机/麦克风/通讯录等任何系统权限。**
+
+代码依据：`bear_cocos/assets/scripts/platform/storage.ts` 全项目唯一平台 API 接触面，仅本地存储；无 `wx.request`、无 `wx.login`、无 `wx.getUserProfile`、无分享 API。
+
+#### 朋友测试清单（让这轮反馈有用）
+
+发给朋友时附上，逐项确认：
+
+1. **横屏与黑边**：进入即横屏，黑边纯黑，顶栏/战斗底栏/地图全部可见不裁切
+2. **精灵显示**：熊和怪物都看得见（不是只有血条和名字标签）
+3. **战斗完整性**：能播完一场，有胜负横幅，不卡死不黑屏
+4. **音乐四态**：开场标题曲 / 挂机 biome 曲 / 挑战变奏 / boss 曲；静音开关与音乐音效分离开关生效
+5. **存档持久化**：杀进程重进，金币/等级/关卡进度/解锁熊/自定义名全部保留
+6. **离线收益**：关一段时间再进，弹窗发放收益（上限 8h）
+7. **改名**：≤8 字、留空恢复默认、台词与说话人同步替换
+8. **图鉴**：锁定熊显示剪影+解锁条件、详情弹窗可看、可设为出战
+9. **升级**：费用递增、属性成长可见
+10. **速度切换**：x1/x2/x4 均正常，高速下战斗不跳帧不报错
+11. **机型覆盖**：**iOS 与 Android 各至少一台**（ES2019 polyfill 风险已在导出前审计排除，但真机验证仍必要）
+12. **长时间挂机**：是否发热/掉帧/内存增长
+
+反馈请附机型 + 系统版本 + 截图或录屏。
 
 ## 5. 风险与坑
 
@@ -266,13 +328,14 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 仍需注意：
 
-- **本机无 Cocos，无法端到端验证**。静态校验 + 类型桩只能保证结构/引用/类型正确，运行时行为（渲染观感、音频、触摸、真机性能）必须用户在 Cocos 里跑。
+- **本机已装 Cocos Creator 3.8.8，但静态校验仍不等于端到端验证**。check:cocos + 类型桩只保证结构/引用/类型正确，运行时行为（渲染观感、音频、触摸、真机性能）必须在 Cocos 与微信开发者工具里跑真实产物。
 - **startScene 存储位置未查证**，构建时目视确认 Start Scene。
 - 横屏安全区（刘海/圆角）需真机核对，顶栏/面板可能被裁。
 - H5 存档与 wx 存档不互通（平台隔离），属预期。
 - core 保持零 DOM/零 cc 依赖；`assets/core` 是根 `core` 的副本，**改逻辑必须两边同步**（或改根 core 后重新拷贝），单测随根 core 跑。
 - 体验版免审核可先玩；正式上线资质（软著/自审）提前办。
-- LSP 报 `Cannot find module 'cc'` 及连带的 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常：本机未装 Cocos，`temp/tsconfig.cocos.json` 与 cc 声明未生成。用 `npm run check:cocos` 的类型桩检查替代。
+- LSP 报 `Cannot find module 'cc'` 及连带的 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常噪音：LSP 未加载 `temp/tsconfig.cocos.json` 与 cc 声明（本机已装 Creator 3.8.8 仍可能报）。勿据此改代码，用 `npm run check:cocos` 的类型桩检查替代。
+- **data 副本 drift 校验（已补，2026-12-03）**：`check-cocos.mjs` 原只校验 `assets/core` 副本，`assets/resources/data/` 只校验 bundle path 与体积，改 `data/*.json` 忘同步会全绿但微信包用旧数据。现 `checkCopy()` 对 core(.ts) 与 data(.json) 统一做逐文件 drift + 缺失 + 孤儿校验（行尾忽略），失败提示 `npm run sync:cocos`。同步脚本 `tools/sync-cocos.mjs` 按归一化内容比对（避免 CRLF/LF 无谓改动），保留既有 .meta uuid，新文件才建 meta，源端删除的副本连同 meta 一并清理。已负向验证：改副本一字节 → FAIL，sync 后恢复全绿。
 
 ## 6. 验证策略
 

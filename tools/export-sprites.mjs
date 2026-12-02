@@ -4,15 +4,15 @@
 
 import { writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { deflateSync } from 'zlib';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const OUT_DIR = join(__dirname, '..', 'bear_cocos', 'assets', 'textures', 'sprites');
+const OUT_DIR = join(__dirname, '..', 'bear_cocos', 'assets', 'resources', 'sprites');
 
 // ---- 精灵定义（与 preview/bearDraw.ts 保持一致）----
 
-const SPRITES = {
+export const SPRITES = {
   brown: {
     map: [
       '................',
@@ -293,7 +293,7 @@ function chunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
-function encodePNG(width, height, rgba) {
+export function encodePNG(width, height, rgba) {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -328,42 +328,46 @@ function encodePNG(width, height, rgba) {
 
 // ---- 主逻辑 ----
 
-mkdirSync(OUT_DIR, { recursive: true });
+function main() {
+  mkdirSync(OUT_DIR, { recursive: true });
 
-const SCALE = 1; // 16x16 原始尺寸，Cocos 里再缩放
+  const SCALE = 1; // 16x16 原始尺寸，Cocos 里再缩放
 
-for (const [kind, def] of Object.entries(SPRITES)) {
-  const w = 16 * SCALE;
-  const h = 16 * SCALE;
-  const rgba = Buffer.alloc(w * h * 4);
+  for (const [kind, def] of Object.entries(SPRITES)) {
+    const w = 16 * SCALE;
+    const h = 16 * SCALE;
+    const rgba = Buffer.alloc(w * h * 4);
 
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const ch = def.map[y][x];
-      if (ch === '.') continue;
-      const hex = def.palette[ch];
-      if (!hex) continue;
-      const r = parseInt(hex.slice(1, 3), 16);
-      const g = parseInt(hex.slice(3, 5), 16);
-      const b = parseInt(hex.slice(5, 7), 16);
-      for (let sy = 0; sy < SCALE; sy++) {
-        for (let sx = 0; sx < SCALE; sx++) {
-          const px = x * SCALE + sx;
-          const py = y * SCALE + sy;
-          const i = (py * w + px) * 4;
-          rgba[i] = r;
-          rgba[i + 1] = g;
-          rgba[i + 2] = b;
-          rgba[i + 3] = 255;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const ch = def.map[y][x];
+        if (ch === '.') continue;
+        const hex = def.palette[ch];
+        if (!hex) continue;
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        for (let sy = 0; sy < SCALE; sy++) {
+          for (let sx = 0; sx < SCALE; sx++) {
+            const px = x * SCALE + sx;
+            const py = y * SCALE + sy;
+            const i = (py * w + px) * 4;
+            rgba[i] = r;
+            rgba[i + 1] = g;
+            rgba[i + 2] = b;
+            rgba[i + 3] = 255;
+          }
         }
       }
     }
+
+    const png = encodePNG(w, h, rgba);
+    const outPath = join(OUT_DIR, `${kind}.png`);
+    writeFileSync(outPath, png);
+    console.log(`  ${kind}.png (${w}x${h})`);
   }
 
-  const png = encodePNG(w, h, rgba);
-  const outPath = join(OUT_DIR, `${kind}.png`);
-  writeFileSync(outPath, png);
-  console.log(`  ${kind}.png (${w}x${h})`);
+  console.log(`\nDone. ${Object.keys(SPRITES).length} sprites exported to ${OUT_DIR}`);
 }
 
-console.log(`\nDone. ${Object.keys(SPRITES).length} sprites exported to ${OUT_DIR}`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

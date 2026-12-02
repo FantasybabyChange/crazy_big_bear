@@ -11,6 +11,8 @@
     "check:cocos": "node tools/check-cocos.mjs && tsc -p tools/cocos-check/tsconfig.json",
     "audit:build": "node tools/audit-build.mjs",
     "assets:cocos": "node tools/setup-cocos-assets.mjs",
+    "sync:cocos": "node tools/sync-cocos.mjs",
+    "icon": "node tools/export-icon.mjs",
     "audio:cocos": "node tools/export-audio.mjs"
   },
   "devDependencies": {

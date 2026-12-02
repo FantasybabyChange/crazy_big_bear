@@ -155,15 +155,25 @@ for (const f of compiled) {
 }
 check(builtinBad === 0, 'no ES2019+ builtins or lookbehind regex in scripts+core (polyfills.bundle covers Symbol/Map/includes/globalThis only)');
 
-let coreDrift = 0;
 const norm = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-for (const f of walk(join(ROOT, 'core')).filter((f) => f.endsWith('.ts'))) {
-  const name = relative(join(ROOT, 'core'), f);
-  const copy = join(ASSETS, 'core', name);
-  if (!existsSync(copy)) { bad(`core copy missing: ${name}`); coreDrift++; continue; }
-  if (norm(f) !== norm(copy)) { bad(`core copy drift: ${name}`); coreDrift++; }
+function checkCopy(srcDir, dstDir, ext, label) {
+  let drift = 0;
+  const names = new Set();
+  for (const f of walk(srcDir).filter((x) => x.endsWith(ext))) {
+    const name = relative(srcDir, f);
+    names.add(name);
+    const copy = join(dstDir, name);
+    if (!existsSync(copy)) { bad(`${label} copy missing: ${name} (run npm run sync:cocos)`); drift++; continue; }
+    if (norm(f) !== norm(copy)) { bad(`${label} copy drift: ${name} (run npm run sync:cocos)`); drift++; }
+  }
+  for (const f of walk(dstDir).filter((x) => x.endsWith(ext))) {
+    const name = relative(dstDir, f);
+    if (!names.has(name)) { bad(`${label} copy orphan: ${name} (run npm run sync:cocos)`); drift++; }
+  }
+  check(drift === 0, `${label} verbatim copy of root ${relative(ROOT, srcDir)} (line endings ignored, no orphans)`);
 }
-check(coreDrift === 0, 'assets/core verbatim copy of root core (line endings ignored)');
+checkCopy(join(ROOT, 'core'), join(ASSETS, 'core'), '.ts', 'assets/core');
+checkCopy(join(ROOT, 'data'), join(RES, 'data'), '.json', 'assets/resources/data');
 
 const profilePath = join(COCOS, 'profiles/v2/packages/wechatgame.json');
 if (existsSync(profilePath)) {
