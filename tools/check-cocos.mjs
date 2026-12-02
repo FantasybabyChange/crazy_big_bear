@@ -8,10 +8,10 @@ const ASSETS = join(COCOS, 'assets');
 const RES = join(ASSETS, 'resources');
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function compressUuid(uuid) {
+function compressUuid(uuid, reserved = 5) {
   const h = uuid.replace(/-/g, '');
-  let s = h.slice(0, 2);
-  for (let i = 2; i < 32; i += 3) {
+  let s = h.slice(0, reserved);
+  for (let i = reserved; i < 32; i += 3) {
     const v = parseInt(h.slice(i, i + 3), 16);
     s += B64[v >> 6] + B64[v & 63];
   }
@@ -65,16 +65,20 @@ for (const { o, i } of nodes) {
 ok('parent/children and component/node back-refs consistent');
 
 const gmMeta = JSON.parse(readFileSync(join(ASSETS, 'scripts/game/GameManager.ts.meta'), 'utf8'));
-const gmType = compressUuid(gmMeta.uuid);
-const gmComp = scene.find((o) => o.__type__ === gmType);
-check(!!gmComp, `GameManager component present as ${gmType}`);
+const gmTypes = [compressUuid(gmMeta.uuid, 5), compressUuid(gmMeta.uuid, 2)];
+const gmComp = scene.find((o) => gmTypes.includes(o.__type__));
+check(!!gmComp, `GameManager component present (${gmTypes.join(' or ')})`);
 const canvas = scene.find((o) => o.__type__ === 'cc.Canvas');
 check(!!canvas, 'cc.Canvas present');
 const cam = scene.find((o) => o.__type__ === 'cc.Camera');
 check(cam && cam._projection === 0 && cam._orthoHeight === 360, 'orthographic camera, orthoHeight 360');
 check(canvas && scene[canvas._cameraComponent.__id__] === cam, 'Canvas wired to Camera');
-const rootT = scene[gmComp.node.__id__]._components.map((c) => scene[c.__id__]).find((c) => c.__type__ === 'cc.UITransform');
-check(rootT && rootT._contentSize.width === 1280 && rootT._contentSize.height === 720, 'GameRoot 1280x720');
+if (gmComp) {
+  const rootT = scene[gmComp.node.__id__]._components.map((c) => scene[c.__id__]).find((c) => c.__type__ === 'cc.UITransform');
+  check(rootT && rootT._contentSize.width === 1280 && rootT._contentSize.height === 720, 'GameRoot 1280x720');
+} else {
+  bad('GameRoot size check skipped: GameManager component missing');
+}
 
 console.log('2. project settings');
 const proj = JSON.parse(readFileSync(join(COCOS, 'settings/v2/packages/project.json'), 'utf8'));
@@ -82,13 +86,14 @@ const dr = proj.general?.designResolution;
 check(dr && dr.width === 1280 && dr.height === 720 && !dr.fitWidth && !dr.fitHeight, 'designResolution 1280x720 SHOW_ALL');
 const eng = JSON.parse(readFileSync(join(COCOS, 'settings/v2/packages/engine.json'), 'utf8'));
 const cache = eng.modules.configs.defaultConfig.cache;
-const inc = eng.modules.configs.defaultConfig.includeModules;
 for (const m of ['base', '2d', 'ui', 'graphics', 'mask', 'tween', 'audio', 'affine-transform', 'intersection-2d']) {
-  check(cache[m]?._value === true && inc.includes(m), `module ${m} enabled + included`);
+  check(cache[m]?._value === true, `module ${m} enabled`);
 }
 for (const m of ['spine-3.8', 'dragon-bones', 'tiled-map', 'video', 'webview', 'particle-2d', 'profiler', 'rich-text', 'physics-2d', 'physics-2d-box2d']) {
-  check(cache[m]?._value === false && !inc.includes(m), `module ${m} stripped`);
+  check(cache[m]?._value === false, `module ${m} stripped`);
 }
+const resMeta = JSON.parse(readFileSync(join(ASSETS, 'resources.meta'), 'utf8'));
+check(resMeta.userData?.isBundle === true && resMeta.userData?.bundleName === 'resources', 'resources folder marked as bundle');
 
 console.log('3. resources referenced by code');
 const files = walk(join(ASSETS, 'scripts')).filter((f) => f.endsWith('.ts'));
@@ -111,13 +116,23 @@ for (const m of sfxBlock.matchAll(/'([^']+)'/g)) audioNames.push(`sfx_${m[1]}`);
 for (const n of audioNames) wanted.add(`audio/${n}`);
 const gm = readFileSync(join(ASSETS, 'scripts/game/GameManager.ts'), 'utf8');
 const spriteBlock = gm.match(/SPRITES = \[([\s\S]*?)\]/)[1];
-for (const m of spriteBlock.matchAll(/'([^']+)'/g)) wanted.add(`sprites/${m[1]}`);
+for (const m of spriteBlock.matchAll(/'([^']+)'/g)) wanted.add(`sprites/${m[1]}/spriteFrame`);
 for (const n of ['bears', 'enemies', 'stages', 'story']) wanted.add(`data/${n}`);
+
+let spritePathBad = 0;
+for (const f of files) {
+  const src = readFileSync(f, 'utf8');
+  for (const m of src.matchAll(/resources\.load\(\s*`(sprites\/[^`]+)`/g)) {
+    if (!m[1].endsWith('/spriteFrame')) { bad(`sprite load path missing /spriteFrame: ${m[1]} (${relative(ASSETS, f)})`); spritePathBad++; }
+  }
+}
+check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
 
 let missing = 0;
 for (const w of [...wanted].sort()) {
   if (w.includes('*')) continue;
-  const base = join(RES, w);
+  const rel = w.endsWith('/spriteFrame') ? w.slice(0, -'/spriteFrame'.length) : w;
+  const base = join(RES, rel);
   const hit = ['.json', '.mp3', '.png'].some((e) => existsSync(base + e));
   if (!hit) { bad(`resource missing: ${w}`); missing++; }
 }
@@ -159,10 +174,17 @@ for (const f of all.filter((x) => x.endsWith('.png.meta'))) {
   const tex = m.subMetas['6c48a'];
   const sf = m.subMetas.f9941;
   if (tex.userData.minfilter !== 'point' || tex.userData.magfilter !== 'point') bad(`not point-filtered: ${relative(ASSETS, f)}`);
+  if (sf.name !== 'spriteFrame') bad(`spriteFrame sub-asset name wrong: ${relative(ASSETS, f)}`);
   if (sf.userData.trimType !== 'none') bad(`trimType not none: ${relative(ASSETS, f)}`);
   if (sf.userData.width !== sf.userData.rawWidth || sf.userData.height !== sf.userData.rawHeight) bad(`trimmed size: ${relative(ASSETS, f)}`);
 }
 ok('all sprites point-filtered, trimType none, full 16x16');
+
+const dts = all.filter((f) => f.endsWith('.d.ts'));
+check(dts.length === 0, `no .d.ts inside assets (breaks Cocos script compile)${dts.length ? ': ' + dts.map((f) => relative(ASSETS, f)).join(', ') : ''}`);
+const uiSrc = readFileSync(join(ASSETS, 'scripts/view/Ui.ts'), 'utf8');
+const mkNodeBody = uiSrc.match(/export function mkNode[\s\S]*?\n}/);
+check(mkNodeBody && /addComponent\(UITransform\)/.test(mkNodeBody[0]), 'mkNode ensures UITransform (new Node() never adds it)');
 
 console.log('5. package size estimate');
 const sizeOf = (d) => walk(d).filter((f) => !f.endsWith('.meta')).reduce((a, f) => a + statSync(f).size, 0);

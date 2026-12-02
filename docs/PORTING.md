@@ -102,6 +102,10 @@ bear_cocos/
 
 整数倍放大沿用 H5 公式 `scale = max(1, round(2r/16))`。
 
+**加载路径必须用子资产 `sprites/${name}/spriteFrame`**：png 主资产是 texture，SpriteFrame 是名为 `spriteFrame` 的子资产（subMeta id `f9941`）；meta 的 `redirect` 指向 `@6c48a`（texture）而非 `@f9941`，短路径 `sprites/${name}` 按 SpriteFrame 加载会失败。加载失败必须 console.error，禁止静默吞错（曾因此战斗单位全不显示）。
+
+**`resources.meta` 必须 `userData.isBundle: true`**（bundleName `resources`），否则 resources 目录不是 bundle，`resources.load` 整体失败。Cocos 导入时会自动补写该字段。
+
 ### 3.3 场景：Graphics 矢量重绘（方案 a）
 `Background.ts` 把 `drawScene` 的 Canvas2D 调用翻译成 `Graphics.rect + fill`。要点：
 
@@ -133,7 +137,7 @@ bear_cocos/
 原 WAV 方案 5.5MB 超主包，故改 mp3。`AudioMgr` 用 AudioSource 播放，`setScene(biome,battle)` 切 loop，音乐/音效分离开关 + 总静音。首次触摸 `input.on(TOUCH_START, unlockAudio)` 解锁。
 
 ### 3.7 存储 / 输入 / wx 适配
-- `createStorage()` 自动检测微信环境；`WxStorageAdapter` get→`wx.getStorageSync`（缺失返回 `''` 要转 null），set→`wx.setStorageSync`。SAVE_KEY/settings 键不变，H5 与 wx 存档不互通（平台隔离，属预期）。
+- `createStorage()` 自动检测微信环境；`WxStorageAdapter` 经 `(globalThis as any).wx` 安全访问（不依赖全局类型声明），get→`getStorageSync`（缺失返回 `''` 要转 null），set→`setStorageSync`。SAVE_KEY/settings 键不变，H5 与 wx 存档不互通（平台隔离，属预期）。
 - **wx 能力探测必须用 `typeof wx.setStorageSync === 'function'`**，裸真值判断触发 TS2774（"This condition will always return true since this function is always defined"）。
 - `game.on(Game.EVENT_HIDE, persist)` 替代 H5 的 beforeunload/visibilitychange。
 - 无社交无登录无后端，不需要开放数据域。
@@ -148,20 +152,21 @@ bear_cocos/
 ### 3.9 引擎模块裁剪
 `engine.json` 关闭：rich-text / physics-2d / physics-2d-box2d / profiler / particle-2d / video / webview / tiled-map / spine / spine-3.8 / dragon-bones（同时修掉了 physics-2d 与 box2d 的矛盾配置）。
 
-`includeModules` 收敛为 13 项：`2d, affine-transform, animation, audio, base, custom-pipeline, gfx-webgl, gfx-webgl2, graphics, intersection-2d, mask, tween, ui`。
+`includeModules` **不是 engine.json 的真实字段**（真实结构只有 `modules.configs.defaultConfig.cache` + `modules.globalConfigKey`），Cocos 重序列化时会丢弃。裁剪以 `cache[m]._value` 为准。
 
 ### 3.10 定时器
 H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里的 `farmDelay` 倒计时；一次性延迟用 `scheduleOnce`。
 
 ### 3.11 uuid 压缩算法（写 .scene 必需）
-已用官方 `decode-uuid.ts` 源码 + 官方 doc 示例双向验证：
+已用官方 `decode-uuid.ts` 源码 + doc 示例验证。`compressUuid(uuid, min)` 的 **reserved = min ? 2 : 5**：
 
-1. 去横线得 32 hex；2. 保留前 2 hex；3. 剩 30 hex 每 3 个一组（12bit V）；4. 每组输出 `BASE64[V>>6] + BASE64[V&63]`，共 22 字符。
+1. 去横线得 32 hex；2. 保留前 `reserved` 个 hex；3. 剩余 hex 每 3 个一组（12bit V）；4. 每组输出 `BASE64[V>>6] + BASE64[V&63]`。
 `BASE64 = ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/`
 
-验证：`fc991dd7-0033-4b80-9d41-c8a86a702e59` → `fcmR3XADNLgJ1ByKhqcC5Z`（与官方示例一致）。
-本工程：GameManager `e1cec663-cf8e-4536-ba57-a016e28cd30f` → **`e1zsZjz45FNrpXoBbijNMP`**，scene 里写 `"__type__":"e1zsZjz45FNrpXoBbijNMP"`。
-scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer scene。
+- **编辑器 scene/prefab 文件用 reserved=5 → 23 字符**；**构建产物用 reserved=2（minified）→ 22 字符**。引擎 `decodeUuid` 只处理 length===22（构建产物用 22），其余原样返回。
+- 官方 doc 示例 `fc991dd7-0033-4b80-9d41-c8a86a702e59` → `fcmR3XADNLgJ1ByKhqcC5Z` 是 **minified 变体**，不是通用规则（当初误当通用规则导致场景 class id 写错）。
+- 本工程：GameManager `e1cec663-cf8e-4536-ba57-a016e28cd30f` → 编辑器形式 **`e1cecZjz45FNrpXoBbijNMP`**（23 字符，Cocos 重序列化后 main.scene 实际所写）；minified 形式 `e1zsZjz45FNrpXoBbijNMP`（22 字符）。check:cocos 两种形式都接受。
+- scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer scene。
 
 ## 4. 分阶段检查清单
 
@@ -306,7 +311,7 @@ scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer sce
 
 ## 8. Cocos 编辑器调试与修复记录（2026-12-03）
 
-代码搬入 Cocos Creator 3.8.8 后首次运行遇到 3 个问题，逐一修复：
+代码搬入 Cocos Creator 3.8.8 后首次运行遇到 3 个问题（黑屏），第二轮又遇 1 个（战斗单位不显示），逐一修复：
 
 ### 问题 1：`Missing class` / `Script attached to 'GameRoot' is missing or invalid`
 
@@ -315,14 +320,14 @@ scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer sce
 **根因**：`assets/scripts/wx.d.ts` 文件中的 `declare const wx: {...}` 全局声明与 Cocos 内部编译器冲突，阻塞了整个 `scripts/` 目录的编译链。`npx tsc --noEmit` 零错误（标准 TS 编译器没问题），但 Cocos 自己的编译管线处理不了 `assets/` 内的 `.d.ts` 全局声明。
 
 **修复**：
-1. `wx.d.ts` 从 `assets/scripts/` 移到 `bear_cocos/types/`（assets 外）
+1. `wx.d.ts` 从 `assets/scripts/` 移到 `bear_cocos/types/`（assets 外）；**后续已直接删除**——storage.ts 改用 globalThis 访问后无任何 tsconfig 引用它，属孤儿文件
 2. `platform/storage.ts` 中 `wx.getStorageSync` 等直接引用改为 `(globalThis as any).wx?.getStorageSync`（安全访问，不依赖全局类型声明）
 
 ### 问题 2：`Cannot read properties of null (reading 'setContentSize')`
 
 **现象**：脚本编译通过后运行时报错，在 `Ui.ts` 的 `mkNode` 函数里 `getComponent(UITransform)` 返回 `null`。
 
-**根因**：`new Node()` 创建的节点在 Cocos 编辑器预览环境中不一定自带 `UITransform` 组件（`getComponent` 返回 `null`，用 `!` 非空断言直接崩）。
+**根因**：`new Node()` **从不**自动挂 `UITransform`（已核实 v3.8.8 `cocos/scene-graph/node.ts:1652` 构造函数：只设 _pos/_rot/_scale/_mat，`_components = []`）；只有 `addComponent(Sprite/Label)` 时靠 `_requireComponent` 才补。`getComponent` 返回 `null`，用 `!` 非空断言直接崩。
 
 **修复**：`Ui.ts` 的 `mkNode` 和 `mkScroll` 改为 `getComponent(UITransform) ?? addComponent(UITransform)`，确保组件存在。
 
@@ -332,9 +337,25 @@ scene uuid `cc36f3da-8af3-4141-8fdb-81a360a7cc64`，meta ver 1.1.50 importer sce
 
 **处理**：非致命警告，构建微信小游戏时在 `game.json` 设 `deviceOrientation: "landscape"` 即可消除。
 
+### 问题 4：界面出来了，战斗单位不显示（第二轮）
+
+**现象**：黑屏修复后预览有 UI，但战斗场景里熊/敌人精灵全不显示。
+
+**根因**：`GameManager.loadFrame` 用短路径 `resources.load('sprites/${name}', SpriteFrame)`。png 主资产是 texture，SpriteFrame 是名为 `spriteFrame` 的子资产；meta `redirect` 指向 `@6c48a`（texture）而非 `@f9941`（spriteFrame），短路径按 SpriteFrame 加载失败。原代码静默吞错（失败也直接 resolve），frames 表为空，BattleView 全部回落失败。
+
+**修复**：路径改 `sprites/${name}/spriteFrame`（显式子资产路径，绕开 redirect 语义）；失败 console.error 不再吞错。
+
+**连带修复 `tools/check-cocos.mjs` 自身三处缺陷（当初"全绿"是假通过）**：
+1. compressUuid 只产 22 字符形式，而 Cocos 重序列化后场景是 23 字符 → FAIL 后无空守卫直接 TypeError 崩溃。改为接受 reserved=5/2 两种形式 + 空守卫。
+2. 引用不存在的 `includeModules` 字段 → 模块检查改为只看 `cache[m]._value`。
+3. 资源校验跳过模板串、再从常量按**错误短路径约定**重建路径——用错误约定验证错误代码。改为断言 sprite 加载路径以 `/spriteFrame` 结尾，存在性检查剥离子资产后缀。
+
+新增防回归检查：`resources.meta.isBundle`、assets 内禁 `.d.ts`、mkNode 必须 `addComponent(UITransform)`、spriteFrame 子资产名必须为 `spriteFrame`。
+
 ### 经验总结
 
 - **Cocos 编译器 ≠ tsc**：`npx tsc --noEmit` 通过不代表 Cocos 能编译。Cocos 有自己的编译管线，对 `assets/` 内的 `.d.ts` 文件处理方式不同。
 - **`assets/` 内不要放 `.d.ts` 全局声明文件**：类型声明文件放 `assets/` 外（如 `types/`），或用 `declare global` + `export` 使其成为模块。
-- **`getComponent` 可能返回 `null`**：动态创建的节点不保证有组件，用 `?? addComponent()` 兜底。
-- **场景组件引用失效时**：先检查 `.meta` 文件 UUID 与场景 `__type__` 是否匹配（匹配 = 脚本编译问题；不匹配 = 重新挂载组件）。
+- **`new Node()` 从不自动挂 UITransform**：动态创建节点必须 `getComponent(UITransform) ?? addComponent(UITransform)` 兜底。
+- **场景组件引用失效时**：先检查 `.meta` 文件 UUID 与场景 `__type__` 是否匹配（匹配 = 脚本编译问题；不匹配 = 重新挂载组件）。注意编辑器场景用 23 字符 uuid 形式、构建产物用 22 字符。
+- **静态校验的约定必须与运行时约定一致**：check-cocos 曾用错误短路径约定验证错误代码而全绿；校验脚本自身也要 review，资源加载失败必须打日志。

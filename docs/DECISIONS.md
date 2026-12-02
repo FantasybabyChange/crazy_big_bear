@@ -67,4 +67,7 @@
 | 2026-12-03 | assets/core 与 assets/resources/data 是根 core/data 的逐字副本，改真源须两边同步 | 保持 core 零 cc/零 DOM 与 41 单测在工程外跑；同步后跑 assets:cocos + check:cocos |
 | 2026-12-03 | wx.d.ts 从 assets/scripts/ 移到 bear_cocos/types/（assets 外） | assets/ 内的 .d.ts 全局声明阻塞 Cocos 编译链，报 "Script compilation fails"；tsc 通过但 Cocos 编译器不认 |
 | 2026-12-03 | platform/storage.ts 的 wx 引用改 (globalThis as any).wx 安全访问 | 移除 wx.d.ts 后裸 wx 引用报找不到类型；运行时 typeof 探测不受影响 |
-| 2026-12-03 | Ui.ts mkNode/mkScroll 的 getComponent(UITransform) 改 ?? addComponent(UITransform) | new Node() 在 Cocos 编辑器预览中不保证自带 UITransform，! 断言导致 setContentSize 空引用崩 |
+| 2026-12-03 | Ui.ts mkNode/mkScroll 的 getComponent(UITransform) 改 ?? addComponent(UITransform) | new Node() 从不自动挂 UITransform（node.ts:1652 源码核实），! 断言导致 setContentSize 空引用崩 |
+| 2026-12-03 | 精灵加载改显式子资产路径 sprites/${name}/spriteFrame，失败 console.error 不吞错 | png 主资产是 texture，短路径命中 redirect(@6c48a) 致 SpriteFrame 加载失败，战斗单位全不显示 |
+| 2026-12-03 | 删除孤儿 bear_cocos/types/wx.d.ts（用户确认） | storage.ts 已走 (globalThis as any).wx，无任何 tsconfig 引用该文件 |
+| 2026-12-03 | check-cocos 修复：uuid 接受 23/22 字符双形式+空守卫、模块检查只看 cache._value、sprite 路径按 /spriteFrame 约定校验；新增 isBundle/禁 .d.ts/mkNode 防回归检查 | 校验器自身约定错误导致假通过且崩溃；编辑器场景 uuid 是 reserved=5 的 23 字符形式 |

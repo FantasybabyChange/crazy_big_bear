@@ -185,12 +185,15 @@ export class GameManager extends Component {
 
   private loadFrame(name: string): Promise<void> {
     return new Promise<void>((resolve) => {
-      resources.load(`sprites/${name}`, SpriteFrame, (err, sf) => {
-        if (!err && sf) {
-          const tex = sf.texture as Texture2D;
-          if (tex && tex.setFilters) tex.setFilters(Texture2D.Filter.NEAREST, Texture2D.Filter.NEAREST);
-          this.frames[name] = sf;
+      resources.load(`sprites/${name}/spriteFrame`, SpriteFrame, (err, sf) => {
+        if (err || !sf) {
+          console.error('sprite load failed', name, err);
+          resolve();
+          return;
         }
+        const tex = sf.texture as Texture2D;
+        if (tex && tex.setFilters) tex.setFilters(Texture2D.Filter.NEAREST, Texture2D.Filter.NEAREST);
+        this.frames[name] = sf;
         resolve();
       });
     });

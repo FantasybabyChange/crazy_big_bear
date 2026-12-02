@@ -245,10 +245,13 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **Layout VERTICAL：`TOP_TO_BOTTOM = 1`（不是 0）**；`startPos=(verticalDirection - layoutAnchor.y)*baseHeight + sign*paddingY`；`fnPositionX` 在 `_isAlign=false`（默认）时返回 child.position.x 原值 → 只管 Y、保留 X，子节点 x=0 即水平居中；content `anchorY=1` 正确；`ResizeMode.CONTAINER` 自动改 content.height。
 - **ScrollView 的 `view` 由 `content.parent` 推导**，只需设 `sv.content`。
 - **WAV 5.5MB 超微信主包**：改 mp3（calm 64 / battle 48 / sfx 64 kbps）→ 32 clip 1493KB。
-- **engine.json 矛盾配置**：physics-2d 开而 box2d 关；已连同 rich-text/profiler/particle-2d/video/webview/tiled-map/spine/dragon-bones 一并裁剪，includeModules 收敛 13 项。
+- **engine.json 矛盾配置**：physics-2d 开而 box2d 关；已连同 rich-text/profiler/particle-2d/video/webview/tiled-map/spine/dragon-bones 一并裁剪。`includeModules` 不是真实字段（Cocos 重序列化会丢弃），裁剪以 `modules.configs.defaultConfig.cache[m]._value` 为准。
 - **`wx.setStorageSync` 裸真值判断触发 TS2774**（函数恒定义），必须 `typeof wx.setStorageSync === 'function'`。
 - **core 导入路径**：GameManager 在 `assets/scripts/game/`、core 在 `assets/core/`，须 `../../core/*`（不是 `../core/*`）。**`levelOf`/`customName` 在 save.ts，不在 growth.ts**。
-- **写 .scene 需 uuid 压缩**：去横线 32 hex → 留前 2 hex → 剩 30 hex 每 3 个一组（12bit V）→ `BASE64[V>>6]+BASE64[V&63]`，共 22 字符。GameManager `e1cec663-...` → `e1zsZjz45FNrpXoBbijNMP`。已用官方 decode-uuid.ts + doc 示例双向验证。
+- **写 .scene 需 uuid 压缩，且分两种形式**：`compressUuid(uuid, min)` reserved = min ? 2 : 5。去横线 32 hex → 留前 reserved 个 → 剩余每 3 个一组（12bit V）→ `BASE64[V>>6]+BASE64[V&63]`。**编辑器 scene/prefab 用 reserved=5 → 23 字符；构建产物用 reserved=2 → 22 字符**（引擎 decodeUuid 只认 22）。GameManager `e1cec663-...` → 编辑器 `e1cecZjz45FNrpXoBbijNMP` / 构建 `e1zsZjz45FNrpXoBbijNMP`。官方 doc 示例是 minified 变体，勿当通用规则。
+- **SpriteFrame 加载必须用子资产路径 `sprites/${name}/spriteFrame`**：png 主资产是 texture，meta `redirect` 指向 `@6c48a`(texture) 而非 `@f9941`(spriteFrame)，短路径按 SpriteFrame 加载失败。曾静默吞错导致战斗单位全不显示；加载失败必须 console.error。
+- **`resources.meta` 必须 `userData.isBundle: true`**（bundleName resources），否则 resources 不是 bundle，resources.load 整体失败。Cocos 导入时自动补写。
+- **check-cocos 自身约定错误会假通过**：曾按错误短路径约定重建资源路径验证错误代码而全绿；校验脚本的资源约定必须与运行时一致，且自身缺陷（uuid 单形式、引用不存在的 includeModules、无空守卫）会让检查崩溃而非报 FAIL。
 - **LSP 报 `Cannot find module 'cc'` 及连带 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常噪音**：本机未装 Cocos，`temp/tsconfig.cocos.json` 与 cc 声明未生成。用 `npm run check:cocos` 的类型桩检查替代，勿据此改代码。
 - **仓库根 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行**；真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。
 - **startScene 持久化位置未查证**：工程只有一个 main.scene，构建面板通常自动选中，但构建时须目视确认 Start Scene。
