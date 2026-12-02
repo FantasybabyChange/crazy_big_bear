@@ -190,7 +190,7 @@ export class BattleView extends Component {
   }
 
   private restack(): void {
-    const list = [...this.units.values()].sort((a, b) => b.y - a.y);
+    const list = Array.from(this.units.values()).sort((a, b) => b.y - a.y);
     list.forEach((v, i) => v.root.setSiblingIndex(i));
   }
 
@@ -222,7 +222,7 @@ export class BattleView extends Component {
   }
 
   private spawnWave(n: number): void {
-    for (const [id, v] of [...this.units]) {
+    for (const [id, v] of Array.from(this.units)) {
       if (v.u.side === 'enemy') {
         v.root.destroy();
         this.units.delete(id);

@@ -114,7 +114,7 @@ function generateMelody(spec: LoopSpec): number[] {
   const a3 = vary(r, motif);
   a3[14] = 0;
   a3[15] = REST;
-  const degs = [...motif, ...a2, ...b, ...a3];
+  const degs = motif.concat(a2, b, a3);
   return degs.map((d) => (d === REST ? 0 : degToMidi(spec.root, spec.scale, d)));
 }
 

@@ -14,7 +14,7 @@ export function reconcileUnlocks(save: SaveData, data: GameData): void {
   const set = new Set(save.unlocked);
   for (const id of initialUnlocked(data)) set.add(id);
   for (const id of milestoneUnlocked(data, save.progress)) set.add(id);
-  save.unlocked = [...set];
+  save.unlocked = Array.from(set);
   if (!set.has(save.activeBear)) save.activeBear = save.unlocked[0] ?? save.activeBear;
 }
 

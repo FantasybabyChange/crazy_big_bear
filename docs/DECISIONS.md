@@ -78,3 +78,8 @@
 | 2026-12-03 | 屏幕适配须 SHOW_ALL（policy 2）留黑边，固定 1280×720 UI 不可裁切 | 引擎 v3.8.8 view.ts 枚举核实 0=EXACT_FIT/1=NO_BORDER/2=SHOW_ALL/3=FIXED_HEIGHT/4=FIXED_WIDTH；产物 policy 1=NO_BORDER 取 max 缩放会裁顶栏/侧栏，重建后须验证 policy=2 |
 | 2026-12-03 | bear_cocos 入库策略：build/ 保留跟踪跨机分享微信包，temp/profiles/library 取消跟踪并 .gitignore 忽略 | 用户选择；消除编辑器运行时 git 噪音；横屏结果体现在被跟踪的 build/game.json，跨机仍一致 |
 | 2026-12-03 | 运行时强制 SHOW_ALL：GameManager.onLoad 首行 view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL) | 真机横屏"铺太满看不完"=NO_BORDER 裁切；wechatgame builder 恒出 policy 1 且无适配旋钮，project.json 双 false 无效；运行时覆盖确定性强、全平台一致；check:cocos 加防回归 |
+| 2026-12-03 | 禁用 Map 迭代器展开 `[...map.values()]`/`[...map]`，改 Array.from | 微信 ES5 loose 转译把展开变成 [].concat(iterator)，不展开迭代器 → restack/spawnWave 拿到迭代器对象报 setSiblingIndex undefined、整场战斗不播（预览正常仅微信坏）；check:cocos 加防回归 |
+| 2026-12-03 | SHOW_ALL 黑边用纯黑：main.scene 相机 _color 改 (0,0,0)，其余不变 | 用户拍板；黑边色=相机 clearColor，原 #1B2A20 深绿；STYLE bg-deep 仍是 body 背景 token 不动 |
+| 2026-12-03 | 严格按 Cocos 3.8.8 标准开发（红线入 game/AGENTS.md）：编译代码全面禁数组展开 `[...x]`，Set/Map 用 Array.from、数组用 concat；check:cocos 强制 + core 副本 drift 校验 + orientation 校验 | 用户拍板"不要再出现不一致问题"；微信 ES5 loose 转译改变展开语义，预览通过 ≠ 微信通过 |
+| 2026-12-03 | 修 core/collection.ts reconcileUnlocks `[...set]`→Array.from(set)；battle/music 数组展开改 concat，同步 assets/core | 同类 ES5 转译 bug：微信上 save.unlocked 变 [迭代器]→序列化 [{}]→图鉴熊全丢（"图鉴默认熊也没有"的根因之一）；预览正常 |
+| 2026-12-03 | 导出前全量审计：loader.ts Object.fromEntries→reduce（ES2019 内置不被 polyfill）；check:cocos 新增 ES2019+ 内置/lookbehind 正则扫描；240 场战斗冒烟+存档往返全过 | 用户要求"万无一失"再导出；babel 只转语法不补方法，polyfills.bundle 实测仅 Symbol/Map/includes/globalThis；lvlv@11 为二章占位属预期（DECISIONS 2026-12-01） |

@@ -377,7 +377,23 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 **修复**：构建面板 orientation 改 Landscape（已预置 profiles 文件）；重新构建生成；微信工具重新导入 `bear_cocos/build/wechatgame`。
 
-**真机复测（第五轮）**：横屏已生效但"铺太满、看不完所有界面"——缺顶栏/战斗底栏、地图只到第 7 关，即 NO_BORDER 按宽缩放裁掉上下。确认 wechatgame builder 恒出 policy 1、构建面板无适配旋钮、project.json 双 false 无效。**最终修复**：`GameManager.onLoad` 首行 `view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL)` 运行时强制留黑边（import view/ResolutionPolicy；cc.d.ts 桩补声明；check:cocos 加防回归断言）。黑边色=相机 clearColor（现 #1B2A20）。
+**真机复测（第五轮）**：横屏已生效但"铺太满、看不完所有界面"——缺顶栏/战斗底栏、地图只到第 7 关，即 NO_BORDER 按宽缩放裁掉上下。确认 wechatgame builder 恒出 policy 1、构建面板无适配旋钮、project.json 双 false 无效。**最终修复**：`GameManager.onLoad` 首行 `view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL)` 运行时强制留黑边（import view/ResolutionPolicy；cc.d.ts 桩补声明；check:cocos 加防回归断言）。黑边色=相机 clearColor，已按用户要求改纯黑（main.scene `_color` (0,0,0)，原 #1B2A20）。
+
+### 问题 7：预览正常、微信无怪/图鉴异常（第六轮，ES5 转译坑）
+
+**现象**：Cocos 编辑器预览一切正常；微信小游戏里战斗无怪物、图鉴/波次文案异常。控制台：`resource load failed TypeError: Cannot read properties of undefined (reading 'setSiblingIndex') at restack → play → startFarm → boot`。
+
+**根因**（读构建产物 `assets/main/index.js` 核实）：微信构建走 ES5 loose 转译，把 **Map 迭代器展开** `[...this.units.values()]` / `[...this.units]` / `[...counts.entries()]` 编译成 `[].concat(iterator)`。`Array.concat` **不展开迭代器**，结果数组里是迭代器对象本身 → `t.root` undefined 抛错；spawnWave 的 `[id,v]` 解构也全 undefined。预览跑现代 JS 展开正常，故仅微信坏。boot 在 startFarm 抛错被 loadAll.catch 吞成 "resource load failed"，战斗永不开始。
+
+**修复**：三处改 `Array.from(...)`（BattleView.restack / spawnWave、GameManager 波次文案）。check:cocos 新增防回归：扫描 `[...x.values()/entries()/keys()]` 与 `[...this.units]` 即 FAIL。**教训：预览通过 ≠ 微信通过，ES5 转译会改变语义；Map 迭代器一律 Array.from。**
+
+**后续全量扫描（用户拍板严格按 3.8.8 标准开发后）**：又发现 core/collection.ts reconcileUnlocks `[...set]`（Set 展开，同类 bug）——微信上 save.unlocked 变 [迭代器]、序列化后 [{}]，**图鉴熊全丢，即"图鉴默认熊也没有"的根因**；boot 顺序 reconcileUnlocks 在 startFarm 之前，故图鉴与战斗同时坏。修复：collection 改 Array.from(set)，battle/music 的数组展开改 .concat（数组展开虽安全，统一禁绝以便静态校验）。规范升级为**编译代码（scripts+core）全面禁 `[...x]`**；check:cocos 改扫描任何 `[...`，并新增 assets/core 与根 core 逐文件 drift 校验、profiles orientation=landscape 校验。红线清单见 all_agent/game/AGENTS.md「Cocos 3.8.8 严格开发规范」。
+
+### 问题 8：Object.fromEntries 不被 polyfill（导出前全量审计发现）
+
+**现象**：无报错潜伏——loader.ts buildGameData 用 Object.fromEntries（ES2019 内置方法）。babel 只转译语法不 polyfill 方法；实测产物 src/polyfills.bundle.js 仅覆盖 Symbol/Map/includes/globalThis 等。iOS 12.0/12.1 JSC 无此方法，boot 即崩；现代设备正常，属设备差异性炸弹。
+
+**修复**：改 reduce（ES5）。check:cocos 新增 ES2019+ 内置/lookbehind 正则强制扫描。同轮审计确认：localStorage 仅 Local adapter（wx 下不实例化）、17 处 getComponent! 均由节点工厂构造保证、async helper 已在产物核实、240 场战斗冒烟+存档往返全过、旧包 3402KB<4096KB。详见 TECH §7。
 
 ### 经验总结
 
@@ -389,3 +405,4 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - **Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame**：默认 TRIMMED 会把节点缩到图片 rect，后设 CUSTOM 不恢复；Cocos 特有语义，Canvas2D 没有。
 - **预览设备模拟不缩放适配窗口**（preview-app/ui.js 核实）：选 iPad 等设备时画布按设备分辨率 1:1 渲染，浏览器窗口更小则裁切，看似"比例不对"。1280×720 设计选设备下拉第一项 "Design Resolution (1280X720)" 或 WebpageFullScreen；微信真机构建不受影响。
 - **横竖屏与适配策略是两个独立开关**：横竖屏看 `game.json deviceOrientation`（来自构建面板 orientation）；裁切/留黑边看 `settings.json screen.designResolution.policy`（引擎 view.ts 当 ResolutionPolicy 用）。固定布局 UI 必须 landscape + SHOW_ALL(2)。**小游戏 builder 恒出 NO_BORDER(1) 且无 GUI 旋钮**，靠运行时 `view.setDesignResolutionSize(..., SHOW_ALL)` 覆盖，别指望改 project.json 或产物 policy。
+- **预览通过 ≠ 微信通过**：微信 ES5 loose 转译会改变语义——`[... iterable]` 编译成 `[].concat(iterator)` 不展开迭代器，运行时才炸且被 catch 吞成资源加载失败/存档损坏。编译代码全面禁数组展开：Set/Map 用 Array.from、数组用 concat；排查微信独有 bug 直接读构建产物 `assets/main/index.js` 的编译结果，别只看源码。

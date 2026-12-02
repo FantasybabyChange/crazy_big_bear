@@ -129,6 +129,48 @@ for (const f of files) {
 check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
 check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(gm), 'GameManager forces SHOW_ALL (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
 
+let spreadBad = 0;
+const compiled = files.concat(walk(join(ASSETS, 'core')).filter((f) => f.endsWith('.ts')));
+for (const f of compiled) {
+  const src = readFileSync(f, 'utf8');
+  src.split('\n').forEach((ln, i) => {
+    if (/\[\.\.\./.test(ln)) {
+      bad(`array spread breaks wechat ES5 loose build ([].concat does not expand iterators), use Array.from/concat: ${relative(ASSETS, f)}:${i + 1}`);
+      spreadBad++;
+    }
+  });
+}
+check(spreadBad === 0, 'no array-literal spread in scripts+core (wechat ES5 loose transpile turns [...iterable] into [].concat)');
+
+let builtinBad = 0;
+const builtinRe = /Object\.fromEntries|Object\.hasOwn|\.flatMap\s*\(|\.flat\s*\(|\.replaceAll\s*\(|\.matchAll\s*\(|\.trimStart\s*\(|\.trimEnd\s*\(|Promise\.allSettled|Promise\.any\s*\(|structuredClone|queueMicrotask|WeakRef|FinalizationRegistry|BigInt|TextEncoder|TextDecoder|\(\?<[=!]|\bat\s*\(/;
+for (const f of compiled) {
+  const src = readFileSync(f, 'utf8');
+  src.split('\n').forEach((ln, i) => {
+    if (builtinRe.test(ln)) {
+      bad(`ES2019+ builtin/regex not polyfilled by wechat build (babel transpiles syntax only): ${relative(ASSETS, f)}:${i + 1}`);
+      builtinBad++;
+    }
+  });
+}
+check(builtinBad === 0, 'no ES2019+ builtins or lookbehind regex in scripts+core (polyfills.bundle covers Symbol/Map/includes/globalThis only)');
+
+let coreDrift = 0;
+const norm = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+for (const f of walk(join(ROOT, 'core')).filter((f) => f.endsWith('.ts'))) {
+  const name = relative(join(ROOT, 'core'), f);
+  const copy = join(ASSETS, 'core', name);
+  if (!existsSync(copy)) { bad(`core copy missing: ${name}`); coreDrift++; continue; }
+  if (norm(f) !== norm(copy)) { bad(`core copy drift: ${name}`); coreDrift++; }
+}
+check(coreDrift === 0, 'assets/core verbatim copy of root core (line endings ignored)');
+
+const profilePath = join(COCOS, 'profiles/v2/packages/wechatgame.json');
+if (existsSync(profilePath)) {
+  const prof = JSON.parse(readFileSync(profilePath, 'utf8'));
+  check(prof?.builder?.options?.wechatgame?.orientation === 'landscape', 'wechatgame build profile orientation=landscape (local file, skipped when absent)');
+}
+
 let missing = 0;
 for (const w of [...wanted].sort()) {
   if (w.includes('*')) continue;

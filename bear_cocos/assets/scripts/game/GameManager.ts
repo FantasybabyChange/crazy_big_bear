@@ -6,6 +6,7 @@ import {
   Input,
   JsonAsset,
   Label,
+  Layout,
   Node,
   ResolutionPolicy,
   Sprite,
@@ -530,7 +531,10 @@ export class GameManager extends Component {
     else if (this.panelTab === 'roster') this.renderRoster();
     else if (this.panelTab === 'upgrade') this.renderUpgrade();
     else this.renderSettings();
-    this.scheduleOnce(() => this.panelScroll.sv.scrollToTop(0), 0);
+    this.scheduleOnce(() => {
+      this.panelScroll.content.getComponent(Layout)?.updateLayout();
+      this.panelScroll.sv.scrollToTop(0);
+    }, 0);
   }
 
   private renderMap(): void {
@@ -655,7 +659,7 @@ export class GameManager extends Component {
           cur.n++;
           counts.set(e.id, cur);
         }
-        const line = [...counts.entries()]
+        const line = Array.from(counts.entries())
           .map(([id, c]) => `${this.data.enemies[id]?.name ?? id}×${c.n} Lv.${c.level}`)
           .join('、');
         mkLabel(box, `第${i + 1}波：${line}`, 15, T.text, 0, 76 - i * 30, { w: 540, align: LEFT });

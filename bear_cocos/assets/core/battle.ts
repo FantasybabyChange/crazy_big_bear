@@ -181,7 +181,7 @@ export function simulateBattle(bear: TeamMember, stage: StageDef, data: GameData
   while (!ended && tick < TICK_CAP) {
     tick++;
     let waveChanged = false;
-    for (const u of [...allies, ...enemies]) {
+    for (const u of allies.concat(enemies)) {
       if (!u.alive || ended || waveChanged) continue;
       u.gauge += u.spd;
       while (u.gauge >= GAUGE_MAX && u.alive && !ended && !waveChanged) {

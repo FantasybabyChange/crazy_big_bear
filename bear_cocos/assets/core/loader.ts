@@ -7,8 +7,8 @@ export function buildGameData(
   story: Record<string, StoryLine[]>,
 ): GameData {
   return {
-    bears: Object.fromEntries(bears.map((b) => [b.id, b])),
-    enemies: Object.fromEntries(enemies.map((e) => [e.id, e])),
+    bears: bears.reduce<Record<string, BearDef>>((m, b) => { m[b.id] = b; return m; }, {}),
+    enemies: enemies.reduce<Record<string, EnemyDef>>((m, e) => { m[e.id] = e; return m; }, {}),
     stages,
     story,
   };
