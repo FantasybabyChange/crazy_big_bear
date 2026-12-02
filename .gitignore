@@ -3,3 +3,5 @@ dist/
 *.log
 .*
 !.gitignore
+package-private-keys/
+project.private.config.json

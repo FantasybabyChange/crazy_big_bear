@@ -4,6 +4,7 @@
 library/
 temp/
 local/
+build/
 profiles/
 native
 #//////////////////////////
@@ -20,5 +21,3 @@ node_modules/
 # WebStorm
 #//////////////////////////
 .idea/
-
-# build/ 有意入库：跨机分享微信构建产物（game.json/settings.json 等）
