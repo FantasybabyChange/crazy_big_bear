@@ -1,0 +1,292 @@
+[
+    1,
+    0,
+    0,
+    [
+        [
+            "cc.JsonAsset",
+            [
+                "_name",
+                "json"
+            ],
+            1
+        ]
+    ],
+    [
+        [
+            0,
+            0,
+            1,
+            3
+        ]
+    ],
+    [
+        [
+            0,
+            "stages",
+            [
+                {
+                    "id": 1,
+                    "name": "林间小径",
+                    "biome": "forest",
+                    "waves": [
+                        [
+                            {
+                                "id": "wolf",
+                                "level": 1
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 1
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 40
+                    }
+                },
+                {
+                    "id": 2,
+                    "name": "灌木丛",
+                    "biome": "thicket",
+                    "waves": [
+                        [
+                            {
+                                "id": "wolf",
+                                "level": 3
+                            },
+                            {
+                                "id": "bat",
+                                "level": 3
+                            },
+                            {
+                                "id": "bat",
+                                "level": 3
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 50
+                    }
+                },
+                {
+                    "id": 3,
+                    "name": "溪谷",
+                    "biome": "river",
+                    "waves": [
+                        [
+                            {
+                                "id": "boar",
+                                "level": 3
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 3
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 3
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 60
+                    }
+                },
+                {
+                    "id": 4,
+                    "name": "迷雾坡",
+                    "biome": "mist",
+                    "waves": [
+                        [
+                            {
+                                "id": "bat",
+                                "level": 4
+                            },
+                            {
+                                "id": "bat",
+                                "level": 4
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 4
+                            },
+                            {
+                                "id": "boar",
+                                "level": 4
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 72
+                    }
+                },
+                {
+                    "id": 5,
+                    "name": "黑熊哨卡",
+                    "biome": "outpost",
+                    "waves": [
+                        [
+                            {
+                                "id": "wolf",
+                                "level": 5
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 5
+                            }
+                        ],
+                        [
+                            {
+                                "id": "blackbear",
+                                "level": 6
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 100
+                    }
+                },
+                {
+                    "id": 6,
+                    "name": "苦味沼泽",
+                    "biome": "swamp",
+                    "waves": [
+                        [
+                            {
+                                "id": "boar",
+                                "level": 5
+                            },
+                            {
+                                "id": "boar",
+                                "level": 5
+                            },
+                            {
+                                "id": "bat",
+                                "level": 5
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 110
+                    }
+                },
+                {
+                    "id": 7,
+                    "name": "荆棘岭",
+                    "biome": "thorns",
+                    "waves": [
+                        [
+                            {
+                                "id": "wolf",
+                                "level": 6
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 6
+                            },
+                            {
+                                "id": "bat",
+                                "level": 6
+                            },
+                            {
+                                "id": "bat",
+                                "level": 6
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 124
+                    }
+                },
+                {
+                    "id": 8,
+                    "name": "风啸崖",
+                    "biome": "cliff",
+                    "waves": [
+                        [
+                            {
+                                "id": "boar",
+                                "level": 7
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 7
+                            },
+                            {
+                                "id": "bat",
+                                "level": 7
+                            },
+                            {
+                                "id": "bat",
+                                "level": 7
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 140
+                    }
+                },
+                {
+                    "id": 9,
+                    "name": "蜂巢外围",
+                    "biome": "hive",
+                    "waves": [
+                        [
+                            {
+                                "id": "blackbear",
+                                "level": 7
+                            },
+                            {
+                                "id": "boar",
+                                "level": 8
+                            },
+                            {
+                                "id": "wolf",
+                                "level": 8
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 170
+                    }
+                },
+                {
+                    "id": 10,
+                    "name": "金色蜂巢",
+                    "biome": "golden",
+                    "waves": [
+                        [
+                            {
+                                "id": "bat",
+                                "level": 8
+                            },
+                            {
+                                "id": "bat",
+                                "level": 8
+                            }
+                        ],
+                        [
+                            {
+                                "id": "wolfking",
+                                "level": 9
+                            },
+                            {
+                                "id": "blackbear",
+                                "level": 8
+                            }
+                        ]
+                    ],
+                    "reward": {
+                        "gold": 240
+                    }
+                }
+            ]
+        ]
+    ],
+    0,
+    0,
+    [],
+    [],
+    []
+]
