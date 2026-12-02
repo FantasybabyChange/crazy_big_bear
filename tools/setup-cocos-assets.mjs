@@ -96,8 +96,8 @@ for (const f of readdirSync(spritesDst)) {
   for (const key of Object.keys(m.subMetas || {})) {
     const sub = m.subMetas[key];
     if (sub.importer === 'texture') {
-      sub.userData.minfilter = 'point';
-      sub.userData.magfilter = 'point';
+      sub.userData.minfilter = 'nearest';
+      sub.userData.magfilter = 'nearest';
     }
     if (sub.importer === 'sprite-frame') {
       const u = sub.userData;

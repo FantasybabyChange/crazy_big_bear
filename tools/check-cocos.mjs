@@ -168,7 +168,7 @@ check(coreDrift === 0, 'assets/core verbatim copy of root core (line endings ign
 const profilePath = join(COCOS, 'profiles/v2/packages/wechatgame.json');
 if (existsSync(profilePath)) {
   const prof = JSON.parse(readFileSync(profilePath, 'utf8'));
-  check(prof?.builder?.options?.wechatgame?.orientation === 'landscape', 'wechatgame build profile orientation=landscape (local file, skipped when absent)');
+  check(/^landscape/.test(prof?.builder?.options?.wechatgame?.orientation ?? ''), 'wechatgame build profile orientation=landscape* (local file, skipped when absent)');
 }
 
 let missing = 0;
@@ -216,12 +216,12 @@ for (const f of all.filter((x) => x.endsWith('.png.meta'))) {
   const m = JSON.parse(readFileSync(f, 'utf8'));
   const tex = m.subMetas['6c48a'];
   const sf = m.subMetas.f9941;
-  if (tex.userData.minfilter !== 'point' || tex.userData.magfilter !== 'point') bad(`not point-filtered: ${relative(ASSETS, f)}`);
+  if (tex.userData.minfilter !== 'nearest' || tex.userData.magfilter !== 'nearest') bad(`filter must be 'nearest' (3.8.8 TextureFilter has no POINT; 'point' yields undefined -> NaN sampler -> invisible sprite): ${relative(ASSETS, f)}`);
   if (sf.name !== 'spriteFrame') bad(`spriteFrame sub-asset name wrong: ${relative(ASSETS, f)}`);
   if (sf.userData.trimType !== 'none') bad(`trimType not none: ${relative(ASSETS, f)}`);
   if (sf.userData.width !== sf.userData.rawWidth || sf.userData.height !== sf.userData.rawHeight) bad(`trimmed size: ${relative(ASSETS, f)}`);
 }
-ok('all sprites point-filtered, trimType none, full 16x16');
+ok('all sprites nearest-filtered, trimType none, full 16x16');
 
 const dts = all.filter((f) => f.endsWith('.d.ts'));
 check(dts.length === 0, `no .d.ts inside assets (breaks Cocos script compile)${dts.length ? ': ' + dts.map((f) => relative(ASSETS, f)).join(', ') : ''}`);

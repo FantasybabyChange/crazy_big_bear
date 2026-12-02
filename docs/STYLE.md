@@ -13,7 +13,7 @@
 - 关闭平滑：ctx.imageSmoothingEnabled=false；canvas CSS image-rendering: pixelated
 - 场景网格：P=4，画布 420×320 → 105×80 格；地平线 GROUND_Y=16（64px），其下整片为战场地面
 - 新精灵流程：写字符图 → 补调色板 → 跑 tests 的 sprites 组（校验 16 行×16 字符、字符都在调色板内）
-- **Cocos 侧（已落地）**：`tools/export-sprites.mjs` 导出 12 张 16×16 PNG 到 `bear_cocos/assets/resources/sprites/`；meta 必须 `filterMode` point（min/mag/mip 全 nearest）+ **`trimType:none`**（trimX/Y=0、width/height=raw、offset 0、vertices 重算）+ **`packable:false`**（防动态图集渗色）。默认 auto trim 会裁透明边导致尺寸/锚点漂移。运行时再 `setFilters(NEAREST,NEAREST)` 双保险。改精灵后重跑导出 + `npm run assets:cocos` + `npm run check:cocos`。
+- **Cocos 侧（已落地）**：`tools/export-sprites.mjs` 导出 12 张 16×16 PNG 到 `bear_cocos/assets/resources/sprites/`；meta 必须 `minfilter/magfilter: "nearest"` + `mipfilter: "none"`（**3.8.8 无 `POINT` 枚举键，写 `point` 会致精灵全不可见**）+ **`trimType:none`**（trimX/Y=0、width/height=raw、offset 0、vertices 重算）+ **`packable:false`**（防动态图集渗色）。默认 auto trim 会裁透明边导致尺寸/锚点漂移。运行时再 `setFilters(NEAREST,NEAREST)` 双保险。改精灵后重跑导出 + `npm run assets:cocos` + `npm run check:cocos`。
 
 ## UI 色板 token
 

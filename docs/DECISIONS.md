@@ -56,7 +56,7 @@
 | 2026-12-03 | battle 变体与 10 音效也离线渲染/合成（不只 12 calm loop） | export-music.mjs 改为可复用模块；AudioMgr 直接播 clip，不在运行时合成 |
 | 2026-12-03 | 资源重组进 assets/resources/（audio/data/sprites），走 resources.load 而非 ts import JSON | Cocos 构建对 resources 目录有明确打包规则；48 条引用路径由 check-cocos 校验 |
 | 2026-12-03 | UI 全代码驱动（Ui.ts 节点工厂 + UiKit），不做 Prefab | 移植成本低于逐屏搭 Prefab；token 表 T 引 STYLE.md，Label 描边替代 CSS 硬阴影 |
-| 2026-12-03 | 精灵用离线 PNG + point 过滤 + trimType none + packable false，不做运行时 Texture2D 烘焙 | 默认 auto trim 裁透明边致尺寸/锚点漂移；动态图集会渗色；vertices 须重算 |
+| 2026-12-03 | 精灵用离线 PNG + nearest 过滤 + trimType none + packable false，不做运行时 Texture2D 烘焙 | 默认 auto trim 裁透明边致尺寸/锚点漂移；动态图集会渗色；vertices 须重算 |
 | 2026-12-03 | 场景背景用 Graphics 矢量重绘移植 scenes.ts（方案 a），不用 TiledMap/动态纹理 | Graphics.rect 是 y 向上，与 Canvas2D 相反须逐处翻转；10 biome + 环境动效在 update(dt) 推进 |
 | 2026-12-03 | 设计分辨率写 settings/v2/packages/project.json（1280×720，fitWidth/fitHeight 均 false = SHOW_ALL） | cc.Canvas 无 _designResolution 属性（v3.8.8 源码核实）；原计划写 Canvas 是错的 |
 | 2026-12-03 | engine.json 裁剪：关 rich-text/physics-2d/box2d/profiler/particle-2d/video/webview/tiled-map/spine/dragon-bones，includeModules 收敛 13 项 | 2D 像素用不到 3D 物理与骨骼动画；同时修掉 physics-2d 开而 box2d 关的矛盾配置 |
@@ -83,3 +83,7 @@
 | 2026-12-03 | 严格按 Cocos 3.8.8 标准开发（红线入 game/AGENTS.md）：编译代码全面禁数组展开 `[...x]`，Set/Map 用 Array.from、数组用 concat；check:cocos 强制 + core 副本 drift 校验 + orientation 校验 | 用户拍板"不要再出现不一致问题"；微信 ES5 loose 转译改变展开语义，预览通过 ≠ 微信通过 |
 | 2026-12-03 | 修 core/collection.ts reconcileUnlocks `[...set]`→Array.from(set)；battle/music 数组展开改 concat，同步 assets/core | 同类 ES5 转译 bug：微信上 save.unlocked 变 [迭代器]→序列化 [{}]→图鉴熊全丢（"图鉴默认熊也没有"的根因之一）；预览正常 |
 | 2026-12-03 | 导出前全量审计：loader.ts Object.fromEntries→reduce（ES2019 内置不被 polyfill）；check:cocos 新增 ES2019+ 内置/lookbehind 正则扫描；240 场战斗冒烟+存档往返全过 | 用户要求"万无一失"再导出；babel 只转语法不补方法，polyfills.bundle 实测仅 Symbol/Map/includes/globalThis；lvlv@11 为二章占位属预期（DECISIONS 2026-12-01） |
+| 2026-12-03 | 修精灵全不可见：texture meta 过滤模式 `point`→`nearest`（生成器 + 12 png.meta + check:cocos 断言） | 3.8.8 TextureFilter 只有 NONE/LINEAR/NEAREST，无 POINT；`point` 是 2.x 旧称→映射 undefined→texture base="NaN,NaN,..."→sampler 非法→精灵 invisible 无报错；预览同样坏非微信独有 |
+| 2026-12-03 | 推翻前一条误判：ImageAsset w:0,h:0 属正常、产物无 @6c48a 单文件属 packs 合并，imported:true 无罪 | library 71 个 ImageAsset（含引擎内置）全 w:0,h:0；12 条 Texture2D 实为 config.packs 指向 import/0b/0bd58d9e6.json；删 library/temp 非必要 |
+| 2026-12-03 | 新增构建产物门禁 `npm run audit:build`（tools/audit-build.mjs），验收以微信开发者工具跑真实产物为准，编辑器预览只作开发期参考 | 用户问"能否让预览与导出完全一致"：两套运行时（live asset-db+现代 JS vs 序列化 bundle+babel ES5）不可能 100% 一致；可行方案=产物审计+ES5 安全子集+真实产物验收。脚本自动选最新 wechatgame* 包，可传目录名覆盖 |
+| 2026-12-03 | check:cocos orientation 校验放宽为 /^landscape/（接受 landscapeRight/Left） | 编辑器 GUI 实设 landscapeRight，外部改 profiles 会被编辑器覆盖；横屏方向以 GUI 为准 |

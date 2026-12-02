@@ -16,7 +16,7 @@
 ## 1. 总体策略（已执行）
 
 - core/data 纯 TS+JSON **零改动**搬入；platform 仅新增 wx 适配器；preview 整体重写为 Cocos 组件（业务逻辑不沉进渲染层）。
-- 渲染保留「程序生成像素」路线，但**改为离线导出 PNG**（而非运行时烘焙 Texture2D）：12 张 16×16 PNG 走 `resources.load`，point 过滤 + trimType none 保像素锐利。
+- 渲染保留「程序生成像素」路线，但**改为离线导出 PNG**（而非运行时烘焙 Texture2D）：12 张 16×16 PNG 走 `resources.load`，nearest 过滤 + trimType none 保像素锐利。
 - 场景背景用 **Graphics 矢量重绘**移植 `scenes.ts`（非 TiledMap、非动态纹理），10 biome + 环境动效在 `update(dt)` 里推进。
 - UI **全代码驱动**（无 Prefab）：`Ui.ts` 提供节点工厂 + UiKit，`GameManager.ts` 在 `onLoad` 里搭建整棵 UI 树。
 - 设计分辨率 1280×720 横屏，SHOW_ALL letterbox（`fitWidth:false, fitHeight:false`），与 H5 固定舞台同构图。
@@ -92,10 +92,10 @@ bear_cocos/
 ### 3.1 core 接入
 `assets/core` 与根 `core` 逐字一致，**零改动**。GameManager 用 `../../core/*` 相对导入（不是 `../core/*`）。数据走 `resources.load('data/bears', JsonAsset)`，4 个 JSON `Promise.all` 后 `buildGameData`。core 禁止 import cc/DOM。
 
-### 3.2 像素精灵：离线 PNG + point + trimType none
+### 3.2 像素精灵：离线 PNG + nearest + trimType none
 `tools/export-sprites.mjs` 把 SPRITES 的 map+palette 渲染成 16×16 PNG。`tools/setup-cocos-assets.mjs` 写 meta：
 
-- `filterMode` point（min/mag/mip 全 nearest），运行时再 `setFilters(NEAREST, NEAREST)` 双保险。
+- meta 过滤模式写 **`nearest`**（`minfilter/magfilter: "nearest"`、`mipfilter: "none"`）。**3.8.8 `TextureFilter` 无 `POINT` 键，写 `point` 会映射 undefined → 产物 sampler NaN → 精灵全不可见**（见问题 9）。运行时再 `setFilters(NEAREST, NEAREST)` 双保险。
 - **`trimType: none`**，`trimX/trimY = 0`，`width/height = rawWidth/rawHeight`，`offset 0`。默认 auto trim 会裁掉透明边导致精灵尺寸/锚点漂移。
 - **`packable: false`**，防动态图集相邻像素渗色。
 - `vertices` 重算：rawPosition ±8、uv `[0,16,16,16,0,0,16,0]`、nuv `[0,0,1,0,0,1,1,1]`、minPos/maxPos ±8。
@@ -188,7 +188,7 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - [ ] 验收：空场景横屏跑起来，存档读写正常（**需 Cocos 运行**）
 
 ### 阶段 2 渲染
-- [x] 12 张精灵 PNG（point + trimType none + packable false），过 sprites 校验
+- [x] 12 张精灵 PNG（nearest + trimType none + packable false），过 sprites 校验
 - [x] flash 白变体 + dissolve 溶解
 - [x] Background：10 biome 程序场景 + 环境动效
 - [x] BattleView：事件流回放 + 槽位 + 血条 + 攻击曲线 + 顿帧/震屏/fx/横幅
@@ -285,10 +285,21 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 1. **scene 结构**：所有 `__id__` 在范围内；parent/children 与 component/node 双向引用一致；GameManager 压缩 uuid 与 meta 匹配；Canvas↔Camera 接线；GameRoot 1280×720。
 2. **工程设置**：designResolution SHOW_ALL；9 个必需模块 enabled+included；10 个冗余模块已剥离。
 3. **资源引用**：从 AudioMgr 的 MUSIC_CLIPS/SFX_CLIPS、GameManager 的 SPRITES 常量正则提取，48 条 resources 路径全部在磁盘存在（跳过含 `${` 的模板）。
-4. **meta 完整性**：73 个 meta、uuid 唯一、无孤儿、9 个目录 meta 齐全、12 张精灵 point + trimType none + 全 16×16。
+4. **meta 完整性**：73 个 meta、uuid 唯一、无孤儿、9 个目录 meta 齐全、12 张精灵 nearest + trimType none + 全 16×16。
 5. **体积估算**：assets 1604KB < 2MB。
 
-`tools/cocos-check/cc.d.ts`（约 210 行 cc 模块桩）+ `tsconfig.json`（strict，paths 映射 cc）对 bear_cocos 全部 scripts+core 做**真类型检查**，当前 0 错误。这是本机无 Cocos 情况下最强的逻辑/API 验证。
+`tools/cocos-check/cc.d.ts`（约 210 行 cc 模块桩）+ `tsconfig.json`（strict，paths 映射 cc）对 bear_cocos 全部 scripts+core 做**真类型检查**，当前 0 错误。
+
+### 构建产物门禁 `npm run audit:build`
+
+`tools/audit-build.mjs` 审 `bear_cocos/build/` 下**最新**的 wechatgame* 包（可传目录名参数覆盖，如 `node tools/audit-build.mjs wechatgame-001`）。这是唯一能抓住「预览正常但微信坏」的检查，四组：
+
+1. **包壳**：`game.json deviceOrientation` 必须 `landscape*`；`project.config.json appid` 与 profiles 一致；总体积 < 4096KB。
+2. **编译脚本**：`assets/main/index.js` 无 `[].concat(`（迭代器展开被转译破坏的痕迹）、有 `Array.from`、有运行时 `setDesignResolutionSize(1280,720`；打印 builder policy（恒为 1，靠运行时覆盖）。
+3. **精灵完整性**：按 `config.packs` 解析每个 SpriteFrame 的 `_textureSource`，texture 必须可解析且 `base` 无 `NaN/undefined`；数量与源 png 一致；native png 齐全。
+4. **bundle 路径**：全部 `sprites/*/spriteFrame` 与 4 个 `data/*` 已暴露。
+
+**注意**：产物里 ImageAsset `w:0,h:0` 属正常，`@6c48a` 无单文件属 packs 合并，二者都不是故障（见问题 9）。
 
 ### 其他本机验证（已通过）
 
@@ -299,7 +310,9 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 ### 待用户侧验证
 
-- 渲染/UI：Cocos 预览 + 微信开发者工具真机，截图对比 H5 冒烟基准（smoke6/7 检查项作验收清单）。
+**验收以微信开发者工具跑真实构建产物为准，编辑器预览只作开发期参考**（两套运行时不可能 100% 一致：预览走 live asset-db + 现代 JS，微信走序列化 bundle + babel ES5）。流程：Cocos 构建 wechatgame → `npm run audit:build` 全绿 → 微信开发者工具打开产物 → 真机。
+
+- 渲染/UI：微信开发者工具 + 真机，截图对比 H5 冒烟基准（smoke6/7 检查项作验收清单）。**重点确认熊与怪物精灵可见**（问题 9 修复后首次重建验证）。
 - 音频：真机听感核对 12 loops 切换 + battle 变体 + boss/title。
 - 包体/性能：构建后主包大小 + 真机帧率。
 
@@ -307,12 +320,13 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 | 命令 | 作用 |
 |---|---|
-| `npm run assets:cocos` | `tools/setup-cocos-assets.mjs`：写/修所有 assets meta（精灵 point+trimType none、ts meta、目录 meta） |
+| `npm run assets:cocos` | `tools/setup-cocos-assets.mjs`：写/修所有 assets meta（精灵 nearest+trimType none、ts meta、目录 meta） |
 | `npm run audio:cocos` | `tools/export-audio.mjs`：离线渲染 32 clip → mp3 |
 | `node tools/export-sprites.mjs` | 从 SPRITES 字符画导出 12 张 PNG |
 | `npm run check:cocos` | 静态结构校验 + cc 类型桩检查 |
+| `npm run audit:build` | `tools/audit-build.mjs`：审最新 wechatgame 构建产物（包壳/ES5 语义/精灵纹理/bundle 路径），微信构建后必跑 |
 
-改精灵/音乐后重跑对应导出 + `assets:cocos` + `check:cocos`。
+改精灵/音乐后重跑对应导出 + `assets:cocos` + `check:cocos`；微信构建后必跑 `audit:build`。
 
 ## 8. Cocos 编辑器调试与修复记录（2026-12-03）
 
@@ -394,6 +408,21 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 **现象**：无报错潜伏——loader.ts buildGameData 用 Object.fromEntries（ES2019 内置方法）。babel 只转译语法不 polyfill 方法；实测产物 src/polyfills.bundle.js 仅覆盖 Symbol/Map/includes/globalThis 等。iOS 12.0/12.1 JSC 无此方法，boot 即崩；现代设备正常，属设备差异性炸弹。
 
 **修复**：改 reduce（ES5）。check:cocos 新增 ES2019+ 内置/lookbehind 正则强制扫描。同轮审计确认：localStorage 仅 Local adapter（wx 下不实例化）、17 处 getComponent! 均由节点工厂构造保证、async helper 已在产物核实、240 场战斗冒烟+存档往返全过、旧包 3402KB<4096KB。详见 TECH §7。
+
+### 问题 9：精灵全不可见（meta 过滤模式写了非法值 `point`）
+
+**现象**：微信真机战斗能跑（胜利横幅/金币/名字标签/血条都在），但熊和怪物精灵全 invisible。血条用运行时 whiteFrame（4×4 白图）能渲染，唯独加载的 PNG 精灵不显示。编辑器预览同样不显示，非微信独有。
+
+**根因**（引擎源码核实）：`tools/setup-cocos-assets.mjs` 把 texture subMeta 写成 `minfilter/magfilter: "point"`。**Cocos 3.8.8 的 `TextureFilter` 枚举只有 `NONE / LINEAR / NEAREST`（`cocos/asset/assets/asset-enum.ts`），没有 `POINT`**；`point` 是 2.x 旧称。非法字符串映射为 `undefined` → 编辑器 library 里 texture `base="undefined,undefined,2,2,0,0"` → 构建产物 `base="NaN,NaN,2,2,0,0"` → GFX sampler 参数非法 → 纹理不可用 → 精灵 invisible 且**无报错**（SpriteFrame 对象本身加载成功）。对照引擎自带纹理 base 全是合法数字（如 `2,2,2,2,0,0`）即可确诊。
+
+**修复**：生成器与 12 个 png.meta 全改 `nearest`（`npm run assets:cocos` 一键重写），check:cocos 断言同步改为 `nearest`，重建微信包。
+
+**两条被推翻的错误判断（留作教训）**：
+- ImageAsset `content={w:0,h:0}` **是 3.8.8 正常现象**，不是未解码。library 里 71 个 ImageAsset（含引擎内置纹理）全部 w:0,h:0，尺寸运行时从 native png 取。据此断言"导入为空"是误判。
+- 产物里"没有 `@6c48a.json` 文件"**不等于纹理缺失**。builder 把同类子资产合并进 `config.packs` 指向的打包 json（本例 `import/0b/0bd58d9e6.json` 内含 12 条 cc.Texture2D）。审产物必须走 packs 解析，不能只按 uuid 文件名找。
+- 因此 `imported:true` 无罪，删 library/temp 也非必要；真正的病灶是 filter 字符串。
+
+**教训：精灵不可见但血条/标签在 = 纹理采样器坏了，直接比对 texture `base` 字符串有无 NaN/undefined；meta 枚举值必须查 3.8.8 引擎源码，不能沿用 2.x 名称。**
 
 ### 经验总结
 

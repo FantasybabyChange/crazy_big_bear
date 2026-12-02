@@ -11,7 +11,7 @@
 | 语言 | TypeScript 5.7，strict，target ES2020，module ESNext，moduleResolution Bundler | TS，target ES2019，experimentalDecorators，skipLibCheck |
 | 构建 | esbuild 0.25（bundle + dev server + watch） | Cocos Creator 3.8.8 构建管线（待用户构建） |
 | 测试 | vitest 3（`npm test` 41） | 不变，core 测试在工程外跑；另加 `npm run check:cocos` |
-| 渲染 | Canvas 2D | Graphics（场景）+ Sprite（离线 PNG 精灵，point 过滤） |
+| 渲染 | Canvas 2D | Graphics（场景）+ Sprite（离线 PNG 精灵，nearest 过滤） |
 | 音频 | core/music 程序生成 + WebAudio 播放 | 离线 mp3（32 clip）+ AudioSource |
 | UI | DOM + style.css | 全代码驱动 Cocos UI（Label/Button/Sprite/ScrollView/Layout/EditBox），无 Prefab |
 | 存储 | localStorage（platform 适配） | createStorage 自动检测：wx.setStorageSync / localStorage |
@@ -53,7 +53,7 @@ bear_cocos/  Cocos Creator 3.8.8 工程（微信小游戏目标，代码移植�
   assets/core/             8 个纯 TS，与根 core 逐字一致（改逻辑须两边同步）
   assets/resources/audio/  32 mp3（12 calm + 10 battle 变体 + 10 sfx，1493KB）
   assets/resources/data/   4 JSON（与根 data 一致）
-  assets/resources/sprites/ 12 PNG 16×16（point + trimType none + packable false）
+  assets/resources/sprites/ 12 PNG 16×16（nearest + trimType none + packable false）
   assets/scripts/game/     GameManager.ts（主循环+四屏面板）、AudioMgr.ts
   assets/scripts/view/     Ui.ts（token+节点工厂+UiKit）、Background.ts、BattleView.ts
   assets/scripts/platform/ storage.ts（createStorage 自动检测 wx/local）
@@ -63,7 +63,7 @@ tools/       移植工具脚本（可重复运行）
   export-sprites.mjs       SPRITES 字符画 → 12 张 16×16 PNG
   export-music.mjs         core/music 离线渲染（已改为可复用模块）
   export-audio.mjs         32 clip → mp3（lamejs；calm64/battle48/sfx64 kbps）
-  setup-cocos-assets.mjs   写/修 assets meta（精灵 point+trimType none、ts meta、目录 meta）
+  setup-cocos-assets.mjs   写/修 assets meta（精灵 nearest+trimType none、ts meta、目录 meta）
   check-cocos.mjs          5 组静态校验（scene/设置/资源引用/meta/体积）
   cocos-check/             cc.d.ts 类型桩 + tsconfig（strict 真类型检查）
 docs/        GDD/STYLE/DECISIONS/PROMPTS/DESIGN/TECH/PORTING
@@ -261,6 +261,8 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **微信 ES5 loose 转译破坏迭代器展开（已全面禁止数组展开语法）**：`[...x]` 被编译成 `[].concat(x)`，concat 不展开迭代器。已踩三处：BattleView restack/spawnWave（`t.root` undefined 报 setSiblingIndex、战斗不播，boot 抛错被 loadAll.catch 吞成 "resource load failed"）；**core/collection.ts reconcileUnlocks `[...set]`**（save.unlocked 变 [迭代器]→序列化 [{}]→图鉴熊全丢，"图鉴默认熊也没有"的根因）。**编辑器预览跑现代 JS 正常，仅微信坏** → 预览通过 ≠ 微信通过。规范：编译代码（scripts+core）一律禁 `[...x]`，Set/Map/迭代器用 `Array.from`、数组拼接用 `.concat`（battle/music 已改）；直接 `for...of` 安全（编译成 createForOfIteratorHelperLoose）。check:cocos 强制扫描 scripts+core 任何 `[...`，另校验 assets/core 与根 core 逐文件一致（忽略换行符）、profiles orientation=landscape。
 - **ES2019+ 内置方法不被微信构建 polyfill**：babel 只转译语法不补方法；实测产物 `src/polyfills.bundle.js`（8.4KB）仅覆盖 Symbol/Map/includes/globalThis 等，**无 Object.fromEntries**。loader.ts 曾用 Object.fromEntries（iOS 12.0/12.1 JSC 无此方法，boot 即崩）→ 改 reduce。规范：禁 fromEntries/hasOwn/flat/flatMap/replaceAll/matchAll/.at/Promise.allSettled/any/BigInt/TextEncoder/lookbehind 正则等，check:cocos 强制扫描。ES2017 的 Object.values/entries 在微信最低 iOS 12 原生可用，安全。
 - **导出前全量审计结论（2026-12-03，dist/audit.mjs + audit-battle.ts，dist 被 gitignore）**：14 个编译文件扫描，数组/调用/对象展开 0、ES2019+ 0、lookbehind 0、eval/Proxy/动态 import/顶层 await 0；localStorage 仅在 LocalStorageAdapter（createStorage 检测 wx 后不会实例化）；17 处 getComponent! 全部由 mkNode/mkRect 构造保证；AudioMgr new Node 已设 layer+addChild（AudioSource 无需 UITransform）；async loadAll 的 helper 已在产物 index.js 核实；240 场战斗（10 关×6 熊×4 等级）+ 存档 JSON 往返全过；旧包总体积 3402KB < 4096KB 限额。lvlv@11 为二章占位（见 DECISIONS 2026-12-01），非数据 bug。
+- **texture meta 过滤模式必须写 `nearest`，写 `point` 会让精灵全不可见**：3.8.8 `TextureFilter` 枚举只有 `NONE/LINEAR/NEAREST`（`cocos/asset/assets/asset-enum.ts`，`NEAREST = Filter.POINT`），**没有 `POINT` 这个键**，`point` 是 2.x 旧称。非法值映射 undefined → library texture `base="undefined,undefined,2,2,0,0"` → 产物 `base="NaN,NaN,2,2,0,0"` → sampler 非法 → 精灵 invisible 且**无报错**（SpriteFrame 本身加载成功）。症状鉴别：血条（运行时 whiteFrame）/名字标签在、加载的 PNG 精灵不在 = 纹理采样器坏。确诊法：比对 texture `base` 有无 NaN/undefined（引擎自带纹理全是合法数字如 `2,2,2,2,0,0`）。修复：setup-cocos-assets.mjs 与 12 png.meta 改 `nearest`，check:cocos 断言同步。**此问题预览同样存在，非微信独有**。
+- **审产物两条反直觉事实（曾据此误判）**：①ImageAsset `content={w:0,h:0}` 是 3.8.8 **正常**现象（library 里 71 个含引擎内置纹理全为 0），尺寸运行时从 native png 取，不代表未解码；②产物没有 `@6c48a.json` 单文件**不代表纹理缺失**，builder 按 `config.packs` 把同类子资产合并进打包 json（本例 `import/0b/0bd58d9e6.json` 含 12 条 cc.Texture2D）。`tools/audit-build.mjs` 已按 packs 解析。`imported:true` 无罪，删 library/temp 非必要。
 - 本机无 rg 命令（用 grep 工具或 PowerShell Select-String）；GitHub raw 可访问（查证引擎源码用）。
 
 ## 8. Cocos 移植映射
@@ -271,7 +273,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 |---|---|---|
 | core/ + data/ | `assets/core/`（8 文件零改动）+ `assets/resources/data/`（4 JSON，resources.load） | 已完成 |
 | platform/storage | `assets/scripts/platform/storage.ts`（StorageAdapter + Local/Wx + createStorage 自动检测，typeof 探测） | 已完成 |
-| preview/bearDraw SPRITES | `tools/export-sprites.mjs` → `assets/resources/sprites/` 12 PNG（point + trimType none + packable false） | 已完成 |
+| preview/bearDraw SPRITES | `tools/export-sprites.mjs` → `assets/resources/sprites/` 12 PNG（nearest + trimType none + packable false） | 已完成 |
 | preview/scenes | `assets/scripts/view/Background.ts`（Graphics 矢量重绘，10 biome + 云/粒子 update） | 已完成 |
 | preview/battleView | `assets/scripts/view/BattleView.ts`（513 行，事件流回放 + 顿帧/震屏/溶解/fx/横幅） | 已完成 |
 | preview/ui DOM | `assets/scripts/view/Ui.ts`（T token + 节点工厂 + UiKit：toast/modal/nameInput/detail/dialogue），全代码驱动无 Prefab | 已完成 |
