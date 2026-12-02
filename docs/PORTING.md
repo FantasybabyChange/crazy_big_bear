@@ -149,6 +149,11 @@ bear_cocos/
 - `Canvas._alignCanvasWithScreen=true` 把 Canvas 节点 contentSize 设为 `view.getVisibleSize()`（SHOW_ALL 下 = 1280×720），orthoHeight 自动 = 360。
 - wx `game.json` `deviceOrientation=landscape`（构建面板 orientation=Landscape 写入）。
 
+**横屏与适配的两个独立开关（2026-12-03 核实）**：
+- **横竖屏**由构建面板 wechatgame 的 `orientation` 决定，落盘 `profiles/v2/packages/wechatgame.json` → `builder.options.wechatgame.orientation`，构建时写进产物 `build/wechatgame/game.json` 的 `deviceOrientation`。微信小游戏靠 `game.json` 定横竖屏，`portrait` 会让开发者工具强制竖屏、横屏内容被裁。本作必须 `landscape`。
+- **适配策略**由产物 `src/settings.json` → `screen.designResolution.policy` 决定，引擎 `cocos/ui/view.ts` 直接当 `ResolutionPolicy` 用：`0=EXACT_FIT 1=NO_BORDER 2=SHOW_ALL 3=FIXED_HEIGHT 4=FIXED_WIDTH`。本作 UI 是写死的 1280×720 布局，**必须 SHOW_ALL(2) 留黑边**；NO_BORDER(1) 取 max 缩放，在非 16:9 横屏手机上会裁掉顶栏/侧栏。
+- **验证门**：重建后读 `build/wechatgame/game.json` 应 `landscape`、`src/settings.json` `policy` 应 `2`。曾出现 project.json 双 false（标准 Show All）但产物 policy=1 的不一致，重建后务必复核。
+
 ### 3.9 引擎模块裁剪
 `engine.json` 关闭：rich-text / physics-2d / physics-2d-box2d / profiler / particle-2d / video / webview / tiled-map / spine / spine-3.8 / dragon-bones（同时修掉了 physics-2d 与 box2d 的矛盾配置）。
 
@@ -362,6 +367,16 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 **为什么 H5 没有**：Canvas2D `fillRect` 绘制时直接给尺寸，不存在组件自动改节点尺寸的语义；属视图移植成 Sprite 组件时引入的 API 误用。
 
+### 问题 6：微信开发者工具不能横屏、竖屏裁切（第四轮）
+
+**现象**：构建产物导入微信开发者工具后强制竖屏，横屏 1280×720 内容被裁切（截图只见中间一条）。
+
+**根因**：构建面板 wechatgame 设备方向是 `portrait`（`profiles/v2/packages/wechatgame.json` → `builder.options.wechatgame.orientation`），写进产物 `game.json` `deviceOrientation:"portrait"`。微信小游戏靠 `game.json` 定横竖屏。
+
+**连带隐患**：产物 `src/settings.json` `screen.designResolution.policy:1`（NO_BORDER，取 max 缩放裁切），而 project.json 是双 false（标准 Show All）。本作固定 1280×720 UI 必须 SHOW_ALL(2) 留黑边，NO_BORDER 即便横屏也会裁顶栏/侧栏。
+
+**修复**：构建面板 orientation 改 Landscape（已预置 profiles 文件）；设计分辨率保持 1280×720 / Show All；重新构建生成。**验证门**：`game.json`=landscape、`settings.json` policy=2；若 policy 仍 1 再查 builder 小游戏适配映射。微信工具重新导入 `bear_cocos/build/wechatgame`。
+
 ### 经验总结
 
 - **Cocos 编译器 ≠ tsc**：`npx tsc --noEmit` 通过不代表 Cocos 能编译。Cocos 有自己的编译管线，对 `assets/` 内的 `.d.ts` 文件处理方式不同。
@@ -371,3 +386,4 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - **静态校验的约定必须与运行时约定一致**：check-cocos 曾用错误短路径约定验证错误代码而全绿；校验脚本自身也要 review，资源加载失败必须打日志。
 - **Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame**：默认 TRIMMED 会把节点缩到图片 rect，后设 CUSTOM 不恢复；Cocos 特有语义，Canvas2D 没有。
 - **预览设备模拟不缩放适配窗口**（preview-app/ui.js 核实）：选 iPad 等设备时画布按设备分辨率 1:1 渲染，浏览器窗口更小则裁切，看似"比例不对"。1280×720 设计选设备下拉第一项 "Design Resolution (1280X720)" 或 WebpageFullScreen；微信真机构建不受影响。
+- **横竖屏与适配策略是两个独立开关**：横竖屏看 `game.json deviceOrientation`（来自构建面板 orientation）；裁切/留黑边看 `settings.json screen.designResolution.policy`（引擎 view.ts 当 ResolutionPolicy 用）。固定布局 UI 必须 landscape + SHOW_ALL(2)，二者都要在重建后复核产物，不能只看 project.json。

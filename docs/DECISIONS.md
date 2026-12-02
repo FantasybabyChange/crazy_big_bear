@@ -74,3 +74,6 @@
 | 2026-12-03 | Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame（mkRect/portrait/makeUnit）；EditBox 设 backgroundImage 后恢复 field contentSize | 默认 TRIMMED 在赋 spriteFrame 时把节点 contentSize 重置为图片 rect（白图 4×4/精灵 16×16），后设 CUSTOM 不恢复 → UI 矩形全缩成点、地图行重叠、战斗单位缩成小点 |
 | 2026-12-03 | preview 冻结（仅作蓝本与 core 冒烟），视图单写 bear_cocos | 视图层是 Canvas2D 与 cc 两套 API 实现，双份维护成本翻倍且行为漂移；core 改动仍可 npm run dev 验证 |
 | 2026-12-03 | 路线确认 Cocos 多端，本机装 Creator 3.8.8，编辑器预览即浏览器 | H5 直转小游戏可行但 Android 需 WebView 壳；Cocos 原生覆盖微信/Web/Android/Steam；本机装消除 tsc 全绿≠Cocos 编译通过的盲区 |
+| 2026-12-03 | 微信构建设备方向设 Landscape（写入 game.json deviceOrientation=landscape） | 用户报"微信开发工具不能横屏"；根因 profiles/wechatgame.json orientation=portrait 写进 game.json，小游戏靠它定横竖屏 |
+| 2026-12-03 | 屏幕适配须 SHOW_ALL（policy 2）留黑边，固定 1280×720 UI 不可裁切 | 引擎 v3.8.8 view.ts 枚举核实 0=EXACT_FIT/1=NO_BORDER/2=SHOW_ALL/3=FIXED_HEIGHT/4=FIXED_WIDTH；产物 policy 1=NO_BORDER 取 max 缩放会裁顶栏/侧栏，重建后须验证 policy=2 |
+| 2026-12-03 | bear_cocos 入库策略：build/ 保留跟踪跨机分享微信包，temp/profiles/library 取消跟踪并 .gitignore 忽略 | 用户选择；消除编辑器运行时 git 噪音；横屏结果体现在被跟踪的 build/game.json，跨机仍一致 |
