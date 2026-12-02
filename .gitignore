@@ -5,3 +5,7 @@ dist/
 !.gitignore
 package-private-keys/
 project.private.config.json
+bear_cocos/build/
+bear_cocos/temp/
+bear_cocos/library/
+bear_cocos/profiles/
