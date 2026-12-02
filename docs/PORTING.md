@@ -311,7 +311,7 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 ## 8. Cocos 编辑器调试与修复记录（2026-12-03）
 
-代码搬入 Cocos Creator 3.8.8 后首次运行遇到 3 个问题（黑屏），第二轮又遇 1 个（战斗单位不显示），逐一修复：
+代码搬入 Cocos Creator 3.8.8 后首次运行遇到 3 个问题（黑屏），第二轮 1 个（战斗单位不显示），第三轮 1 个（UI 矩形全缩成点），逐一修复：
 
 ### 问题 1：`Missing class` / `Script attached to 'GameRoot' is missing or invalid`
 
@@ -352,6 +352,16 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 新增防回归检查：`resources.meta.isBundle`、assets 内禁 `.d.ts`、mkNode 必须 `addComponent(UITransform)`、spriteFrame 子资产名必须为 `spriteFrame`。
 
+### 问题 5：UI 矩形全缩成点、地图行重叠、弹窗"散架"（第三轮）
+
+**现象**：预览有 UI 但所有面板/按钮/弹窗背景消失；地图 10 行以约 12px 间距叠在一起；弹窗标题/正文/按钮位置正确但没有背景；战斗单位只有 16×16 小点。
+
+**根因**（v3.8.8 `sprite.ts` 源码核实）：`Sprite.sizeMode` 默认 `TRIMMED`。`spriteFrame` setter 调 `_applySpriteSize()`，TRIMMED 下 `setContentSize(rect.width, rect.height)`——白图 rect 4×4、精灵 rect 16×16，节点随之缩小；`sizeMode` setter 设 CUSTOM 时**不做任何事**（`if (value !== CUSTOM) _applySpriteSize()`），缩掉的尺寸保留。代码各处都是先赋图再设 CUSTOM。地图行节点本身是 mkRect → 高度缩成 4，Layout 按 4+8=12px 堆叠；弹窗 box/mask 缩成 4×4 但 Label 子节点偏移还在 → 元素位置对、背景没了。
+
+**修复**：`sizeMode = CUSTOM` 移到 `spriteFrame =` 之前（mkRect / portrait / makeUnit）；EditBox 的背景 Sprite 在设 backgroundImage 时才创建，无法提前设 → 配置后恢复 `field.setContentSize(440, 52)`。check-cocos 新增防回归：`.spriteFrame =` 下一行紧跟 `sizeMode = CUSTOM` 即 FAIL。
+
+**为什么 H5 没有**：Canvas2D `fillRect` 绘制时直接给尺寸，不存在组件自动改节点尺寸的语义；属视图移植成 Sprite 组件时引入的 API 误用。
+
 ### 经验总结
 
 - **Cocos 编译器 ≠ tsc**：`npx tsc --noEmit` 通过不代表 Cocos 能编译。Cocos 有自己的编译管线，对 `assets/` 内的 `.d.ts` 文件处理方式不同。
@@ -359,3 +369,5 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - **`new Node()` 从不自动挂 UITransform**：动态创建节点必须 `getComponent(UITransform) ?? addComponent(UITransform)` 兜底。
 - **场景组件引用失效时**：先检查 `.meta` 文件 UUID 与场景 `__type__` 是否匹配（匹配 = 脚本编译问题；不匹配 = 重新挂载组件）。注意编辑器场景用 23 字符 uuid 形式、构建产物用 22 字符。
 - **静态校验的约定必须与运行时约定一致**：check-cocos 曾用错误短路径约定验证错误代码而全绿；校验脚本自身也要 review，资源加载失败必须打日志。
+- **Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame**：默认 TRIMMED 会把节点缩到图片 rect，后设 CUSTOM 不恢复；Cocos 特有语义，Canvas2D 没有。
+- **预览设备模拟不缩放适配窗口**（preview-app/ui.js 核实）：选 iPad 等设备时画布按设备分辨率 1:1 渲染，浏览器窗口更小则裁切，看似"比例不对"。1280×720 设计选设备下拉第一项 "Design Resolution (1280X720)" 或 WebpageFullScreen；微信真机构建不受影响。

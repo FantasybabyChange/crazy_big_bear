@@ -71,3 +71,6 @@
 | 2026-12-03 | 精灵加载改显式子资产路径 sprites/${name}/spriteFrame，失败 console.error 不吞错 | png 主资产是 texture，短路径命中 redirect(@6c48a) 致 SpriteFrame 加载失败，战斗单位全不显示 |
 | 2026-12-03 | 删除孤儿 bear_cocos/types/wx.d.ts（用户确认） | storage.ts 已走 (globalThis as any).wx，无任何 tsconfig 引用该文件 |
 | 2026-12-03 | check-cocos 修复：uuid 接受 23/22 字符双形式+空守卫、模块检查只看 cache._value、sprite 路径按 /spriteFrame 约定校验；新增 isBundle/禁 .d.ts/mkNode 防回归检查 | 校验器自身约定错误导致假通过且崩溃；编辑器场景 uuid 是 reserved=5 的 23 字符形式 |
+| 2026-12-03 | Sprite 先设 sizeMode=CUSTOM 再赋 spriteFrame（mkRect/portrait/makeUnit）；EditBox 设 backgroundImage 后恢复 field contentSize | 默认 TRIMMED 在赋 spriteFrame 时把节点 contentSize 重置为图片 rect（白图 4×4/精灵 16×16），后设 CUSTOM 不恢复 → UI 矩形全缩成点、地图行重叠、战斗单位缩成小点 |
+| 2026-12-03 | preview 冻结（仅作蓝本与 core 冒烟），视图单写 bear_cocos | 视图层是 Canvas2D 与 cc 两套 API 实现，双份维护成本翻倍且行为漂移；core 改动仍可 npm run dev 验证 |
+| 2026-12-03 | 路线确认 Cocos 多端，本机装 Creator 3.8.8，编辑器预览即浏览器 | H5 直转小游戏可行但 Android 需 WebView 壳；Cocos 原生覆盖微信/Web/Android/Steam；本机装消除 tsc 全绿≠Cocos 编译通过的盲区 |

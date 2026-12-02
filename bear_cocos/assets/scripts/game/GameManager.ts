@@ -506,8 +506,8 @@ export class GameManager extends Component {
   private portrait(parent: Node, kind: string, size: number, x: number, y: number): void {
     const n = mkNode('portrait', parent, size, size, x, y);
     const sp = n.addComponent(Sprite);
-    sp.spriteFrame = this.frames[kind] ?? this.frames.brown ?? null;
     sp.sizeMode = Sprite.SizeMode.CUSTOM;
+    sp.spriteFrame = this.frames[kind] ?? this.frames.brown ?? null;
   }
 
   private panelRow(h: number, color: string): Node {

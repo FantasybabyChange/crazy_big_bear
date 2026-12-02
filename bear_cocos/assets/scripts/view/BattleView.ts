@@ -162,8 +162,8 @@ export class BattleView extends Component {
     const root = mkNode(u.id, this.unitLayer, half * 2, half * 2, x, y);
     const spNode = mkNode('sprite', root, half * 2, half * 2, 0, 0);
     const sprite = spNode.addComponent(Sprite);
-    sprite.spriteFrame = this.frameFor(u.kind);
     sprite.sizeMode = Sprite.SizeMode.CUSTOM;
+    sprite.spriteFrame = this.frameFor(u.kind);
     const op = opacity(root, 255);
 
     const bw = 48 * this.u;

@@ -100,8 +100,8 @@ export function mkNode(name: string, parent: Node, w = 0, h = 0, x = 0, y = 0): 
 export function mkRect(parent: Node, w: number, h: number, x: number, y: number, color: string, name = 'rect'): Node {
   const n = mkNode(name, parent, w, h, x, y);
   const sp = n.addComponent(Sprite);
-  sp.spriteFrame = whiteFrame();
   sp.sizeMode = Sprite.SizeMode.CUSTOM;
+  sp.spriteFrame = whiteFrame();
   sp.color = hex(color);
   return n;
 }
@@ -313,6 +313,7 @@ export class UiKit {
       bg.sizeMode = Sprite.SizeMode.CUSTOM;
       bg.color = hex(T.bgDeep);
     }
+    field.getComponent(UITransform)!.setContentSize(440, 52);
     eb.maxLength = 8;
     eb.inputMode = EditBox.InputMode.SINGLE_LINE;
     eb.placeholder = '留空恢复默认名';

@@ -185,6 +185,17 @@ check(dts.length === 0, `no .d.ts inside assets (breaks Cocos script compile)${d
 const uiSrc = readFileSync(join(ASSETS, 'scripts/view/Ui.ts'), 'utf8');
 const mkNodeBody = uiSrc.match(/export function mkNode[\s\S]*?\n}/);
 check(mkNodeBody && /addComponent\(UITransform\)/.test(mkNodeBody[0]), 'mkNode ensures UITransform (new Node() never adds it)');
+let orderBad = 0;
+for (const f of files) {
+  const lines = readFileSync(f, 'utf8').split('\n');
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (/\.spriteFrame\s*=/.test(lines[i]) && /sizeMode\s*=\s*Sprite\.SizeMode\.CUSTOM/.test(lines[i + 1])) {
+      bad(`sizeMode CUSTOM must precede spriteFrame assignment: ${relative(ASSETS, f)}:${i + 1}`);
+      orderBad++;
+    }
+  }
+}
+check(orderBad === 0, 'sprite sizeMode set before spriteFrame (TRIMMED default collapses node size)');
 
 console.log('5. package size estimate');
 const sizeOf = (d) => walk(d).filter((f) => !f.endsWith('.meta')).reduce((a, f) => a + statSync(f).size, 0);

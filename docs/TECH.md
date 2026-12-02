@@ -252,6 +252,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **SpriteFrame 加载必须用子资产路径 `sprites/${name}/spriteFrame`**：png 主资产是 texture，meta `redirect` 指向 `@6c48a`(texture) 而非 `@f9941`(spriteFrame)，短路径按 SpriteFrame 加载失败。曾静默吞错导致战斗单位全不显示；加载失败必须 console.error。
 - **`resources.meta` 必须 `userData.isBundle: true`**（bundleName resources），否则 resources 不是 bundle，resources.load 整体失败。Cocos 导入时自动补写。
 - **check-cocos 自身约定错误会假通过**：曾按错误短路径约定重建资源路径验证错误代码而全绿；校验脚本的资源约定必须与运行时一致，且自身缺陷（uuid 单形式、引用不存在的 includeModules、无空守卫）会让检查崩溃而非报 FAIL。
+- **Sprite.sizeMode 默认 TRIMMED：必须先设 CUSTOM 再赋 spriteFrame**（v3.8.8 sprite.ts 核实）。spriteFrame setter → `_applySpriteSize()` 在 TRIMMED 下 `setContentSize(rect)`（白图 4×4/png 16×16）；sizeMode setter 设 CUSTOM 时不做任何事，缩掉的尺寸保留。症状：UI 矩形全缩成点、Layout 行重叠、弹窗散架、单位 invisible。EditBox 的背景 Sprite 在设 backgroundImage 时才创建，无法提前设 → 之后恢复 field contentSize。H5 Canvas2D 无此语义（fillRect 直接给尺寸），属移植引入的 API 误用。
 - **LSP 报 `Cannot find module 'cc'` 及连带 `Property 'node' does not exist` / `scheduleOnce does not exist` 属正常噪音**：本机未装 Cocos，`temp/tsconfig.cocos.json` 与 cc 声明未生成。用 `npm run check:cocos` 的类型桩检查替代，勿据此改代码。
 - **仓库根 `project.config.json` 没有 game.js，不能直接用微信开发者工具打开运行**；真正的微信包是 Cocos 构建出的 `bear_cocos/build/wechatgame`。
 - **startScene 持久化位置未查证**：工程只有一个 main.scene，构建面板通常自动选中，但构建时须目视确认 Start Scene。
