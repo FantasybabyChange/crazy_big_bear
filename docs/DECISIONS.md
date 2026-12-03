@@ -158,4 +158,16 @@
 | 2026-12-03 | 传送带四向 / 楼梯上下由 up / down 图**翻转/旋转派生**，不手画四份 | 保证箭头方向一致、改一处全向同步 |
 | 2026-12-03 | 发型高光改 **office-partition 灰小面积点缀**（刺尖/丸子顶/呆毛尖），发块落 row3、眉 row5、眼 row6；渲染顺序 **body → hair → gender** | 目视验收发现原全宽 office-light 白边像头带、发块与眉毛连成黑杠压住眼睛；灰高光保黑毛上发型可辨；性别层最后画不被长发遮 |
 | 2026-12-03 | 新美术校验放 **check:cocos 第 6 组**而非 vitest：16×16/调色板/legend 与 core/floor.ts 逐字符一致/fur-hair-gender id 与 core union 一致/PNG 实测尺寸/楼层 entity kind 有精灵 | tsconfig 无 allowJs，tests 引 .mjs 会破坏 typecheck；check:cocos 本就是必跑门，等效覆盖 |
-| 2026-12-03 | 地板逐 biome 覆写**延后阶段 4**：当前 floor 用通用 token #3A4A3E，biome 氛围靠 Background AMBIENT | 避免 10 biome × 2 变体资产膨胀；F10 垂直切片先验渲染链路 |
+| 2026-12-03 | 地板逐 biome 覆写**延后阶段 4**：当前 floor 用通用 token #3A4A3E | 避免 10 biome × 2 变体资产膨胀；F10 垂直切片先验渲染链路。biome 氛围原计划靠 Background AMBIENT，视图第一轮发现不可行（见下条），一并延后 |
+| 2026-12-03 | **阶段 2 美术已提交 `0874b46`（未 push）**：29 图素 + 18 主角层 + boss10 + png-meta 共享管线 + 美术完整性门 | 用户拍板「只提交不 push」；提交后工作树干净，13 个旧 sprite meta 重写后 git 无 diff（writeImage 输出与原文件逐字一致） |
+| 2026-12-03 | **阶段 2 视图第一轮已落地**：core/tile-art.ts + view/MapView.ts + view/MoveInput.ts + game/TowerManager.ts（最小驱动），F10 在 Cocos 里可走格子；验证门全绿（109 测试 / check:cocos ALL PASSED 136 metas assets 1678KB / typecheck / build 60.8kb 未变） | 用户选「先做 MapView + 移动输入」；右面板本轮为最简 HUD，完整 HUD/技能按钮/战斗预览卡/形象面板/背包手动使用延后第二轮 |
+| 2026-12-03 | 场景入口切换用**保留禁用**而非删除 GameManager：GameRoot `_components=[6,7,20]`，GameManager `_enabled:false`、TowerManager `_enabled:true`；check:cocos **只增不减**（新增 4 条断言 + TowerManager SHOW_ALL 正则） | gate 第 1 组硬编码 GameManager 必须在场景、第 3 组硬编码对其源码做 SHOW_ALL 正则，直接换入口会 FAIL；保留可回滚（翻两个布尔），且不削弱既有门 |
+| 2026-12-03 | **字符→图素文件映射收敛到 `core/tile-art.ts`**（TILE_FILES 26 + CONVEYOR_FILES 4 + tileFile()），MapView 与 check:cocos 第 6 组共用真源，gate 改为解析该文件而非硬编码表 | 放 core 而非 view：可被 vitest 直接单测（7 新增）+ gate 能解析校验，避免两处硬编码漂移 |
+| 2026-12-03 | **陷阱视觉规则在 tile-art 自己判**：raw trap 时 revealed→画 trap（红 X）、未揭示→画 floor；不改 core/floor.ts 的 tileAt 语义 | tileAt 对陷阱语义与美术意图相反（揭示后返回 floor、未揭示返回 trap），求解器/放置仍依赖原语义；幻象墙无需特判（tileAt 天然正确） |
+| 2026-12-03 | 实体渲染用**节点池 + active 开关**（MapView.entPool），不用每步 destroyAllChildren | Cocos destroyAllChildren 延迟到帧末销毁，每步重建会有一帧新旧共存 + 节点 churn |
+| 2026-12-03 | **Background AMBIENT 本轮不复用**，地图外框改纯色 T.ink，氛围方案延后 | 29 图素全不透明自包含，铺满 624×624 后背景完全被遮；需改到面板区或让图素带透明才可行 |
+| 2026-12-03 | 点怪**只出 toast 预览不结算**（previewCombat），完整战斗预览卡 + 技能按钮多选叠加延后第二轮；本轮 step 不传 skills | 走格子必须有最小驱动，但完整 HUD 工作量大；F10 裸装可解已由求解器 + 单测双证，不阻塞验收 |
+| 2026-12-03 | core/tower-save.ts 导出 **FUR_IDS / HAIR_IDS / GENDER_IDS**（原私有 FURS/HAIRS 改名） | TowerManager 加载 18 主角层需要 id 列表，避免在视图层再抄一份 union |
+| 2026-12-03 | **Cocos API 核实改读本机引擎源码**（C:\ProgramData\cocos\editors\Creator\3.8.8\...\engine\cocos\），不靠 docs.cocos.com | 官方 API 页是 JS 渲染，webfetch 拿不到内容；已核实 KeyCode.ARROW_*/KEY_A|D|S|W、Input.EventType.KEY_DOWN、EventKeyboard.keyCode、UITransform.convertToNodeSpaceAR |
+| 2026-12-03 | **bear_cocos 的 scripts+core 是被 typecheck 的**（check:cocos 第二段 tsc -p tools/cocos-check，cc.d.ts 作桩）；新用到的 cc API 必须同步补桩 | 本轮补 KeyCode/EventKeyboard/Input.EventType.KEY_DOWN\|KEY_UP/convertToNodeSpaceAR；root typecheck 只覆盖 core/data/platform/preview/tests |
+| 2026-12-03 | Component 子类**禁用 start/update/name/node/enabled 作私有字段名**（MoveInput 触摸起点改名 touchStart） | Component 基类有 start?() 生命周期，同名私有字段触发 TS2416/TS2740/TS2345 |

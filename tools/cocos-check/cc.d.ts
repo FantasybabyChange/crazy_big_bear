@@ -21,6 +21,21 @@ declare module 'cc' {
     getUILocation(): Vec2;
   }
 
+  export enum KeyCode {
+    ARROW_LEFT = 37,
+    ARROW_UP = 38,
+    ARROW_RIGHT = 39,
+    ARROW_DOWN = 40,
+    KEY_A = 65,
+    KEY_D = 68,
+    KEY_S = 83,
+    KEY_W = 87,
+  }
+
+  export class EventKeyboard {
+    keyCode: KeyCode;
+  }
+
   export class Component {
     node: Node;
     enabled: boolean;
@@ -78,6 +93,7 @@ declare module 'cc' {
     setContentSize(w: number | Size, h?: number): void;
     setAnchorPoint(x: number | Vec2, y?: number): void;
     getBoundingBox(): Rect;
+    convertToNodeSpaceAR(worldPoint: Vec3, out?: Vec3): Vec3;
   }
 
   export class TextureBase {
@@ -235,7 +251,7 @@ declare module 'cc' {
     off(type: string, cb?: (...a: any[]) => void, target?: any): void;
     once(type: string, cb: (...a: any[]) => void, target?: any): void;
   };
-  export const Input: { EventType: { TOUCH_START: string; TOUCH_END: string; TOUCH_MOVE: string; TOUCH_CANCEL: string } };
+  export const Input: { EventType: { TOUCH_START: string; TOUCH_END: string; TOUCH_MOVE: string; TOUCH_CANCEL: string; KEY_DOWN: string; KEY_UP: string } };
   export const _decorator: {
     ccclass(name?: string): (target: any) => void;
     property(...args: any[]): any;

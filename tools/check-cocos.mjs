@@ -68,6 +68,14 @@ const gmMeta = JSON.parse(readFileSync(join(ASSETS, 'scripts/game/GameManager.ts
 const gmTypes = [compressUuid(gmMeta.uuid, 5), compressUuid(gmMeta.uuid, 2)];
 const gmComp = scene.find((o) => gmTypes.includes(o.__type__));
 check(!!gmComp, `GameManager component present (${gmTypes.join(' or ')})`);
+const tmMeta = JSON.parse(readFileSync(join(ASSETS, 'scripts/game/TowerManager.ts.meta'), 'utf8'));
+const tmTypes = [compressUuid(tmMeta.uuid, 5), compressUuid(tmMeta.uuid, 2)];
+const tmComp = scene.find((o) => tmTypes.includes(o.__type__));
+check(!!tmComp, `TowerManager component present (${tmTypes.join(' or ')})`);
+const enabledManagers = [gmComp, tmComp].filter((c) => c && c._enabled === true);
+check(enabledManagers.length === 1, `exactly one game manager enabled (found ${enabledManagers.length})`);
+check(!!tmComp && tmComp._enabled === true, 'TowerManager is the active entry (legacy GameManager disabled, not deleted)');
+check(!!gmComp && gmComp._enabled === false, 'legacy GameManager kept in scene but disabled (rollback = flip two _enabled flags)');
 const canvas = scene.find((o) => o.__type__ === 'cc.Canvas');
 check(!!canvas, 'cc.Canvas present');
 const cam = scene.find((o) => o.__type__ === 'cc.Camera');
@@ -118,6 +126,7 @@ const gm = readFileSync(join(ASSETS, 'scripts/game/GameManager.ts'), 'utf8');
 const spriteBlock = gm.match(/SPRITES = \[([\s\S]*?)\]/)[1];
 for (const m of spriteBlock.matchAll(/'([^']+)'/g)) wanted.add(`sprites/${m[1]}/spriteFrame`);
 for (const n of ['bears', 'enemies', 'stages', 'story']) wanted.add(`data/${n}`);
+for (const n of ['hero', 'companions', 'equips', 'floors']) wanted.add(`data/${n}`);
 
 let spritePathBad = 0;
 for (const f of files) {
@@ -128,6 +137,8 @@ for (const f of files) {
 }
 check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
 check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(gm), 'GameManager forces SHOW_ALL (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
+const tm = readFileSync(join(ASSETS, 'scripts/game/TowerManager.ts'), 'utf8');
+check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(tm), 'TowerManager forces SHOW_ALL (active entry must set it, disabled GameManager never runs onLoad)');
 
 let spreadBad = 0;
 const compiled = files.concat(walk(join(ASSETS, 'core')).filter((f) => f.endsWith('.ts')));
@@ -273,13 +284,15 @@ const artProblems = validateArt('tiles', TILES).concat(validateArt('hero', HERO_
 for (const p of artProblems) bad(`art: ${p}`);
 check(artProblems.length === 0, 'all char art is 16x16 with palette-covered chars');
 
-const TILE_FILE = {
-  wall: 'wall', floor: 'floor', stairsDown: 'stairs-down', stairsUp: 'stairs-up',
-  doorY: 'door-y', doorB: 'door-b', doorR: 'door-r', tech: 'tech', illusion: 'illusion',
-  crack: 'crack', gate: 'gate', plate: 'plate', block: 'block', thorn: 'thorn', trap: 'trap',
-  swamp: 'swamp', tea: 'tea', meal: 'meal', coffee: 'coffee', armor: 'armor', lunch: 'lunch',
-  cardY: 'card-y', cardB: 'card-b', cardR: 'card-r', equip: 'equip',
+const tileArtSrc = readFileSync(join(ROOT, 'core/tile-art.ts'), 'utf8');
+const parseMap = (name) => {
+  const block = tileArtSrc.match(new RegExp(`${name}[^=]*=\\s*\\{([\\s\\S]*?)\\n\\}`))[1];
+  const out = {};
+  for (const m of block.matchAll(/([A-Za-z]+)\s*:\s*'([^']+)'/g)) out[m[1]] = m[2];
+  return out;
 };
+const TILE_FILE = parseMap('TILE_FILES');
+const CONV_FILE = parseMap('CONVEYOR_FILES');
 const floorSrc = readFileSync(join(ROOT, 'core/floor.ts'), 'utf8');
 const charsBlock = floorSrc.match(/TILE_CHARS[^=]*=\s*\{([\s\S]*?)\n\}/)[1];
 const conveyorBlock = floorSrc.match(/CONVEYOR_CHARS[^=]*=\s*\{([\s\S]*?)\n\}/)[1];
@@ -294,7 +307,7 @@ const artChars = Object.keys(TILE_LEGEND);
 if (coreChars.length !== artChars.length) { bad(`legend char count drift: core ${coreChars.length} vs art ${artChars.length}`); legendBad++; }
 for (const ch of coreChars) {
   const type = coreLegend[ch];
-  const file = type === 'conveyor' ? `conveyor-${coreConveyor[ch][0]}` : TILE_FILE[type];
+  const file = type === 'conveyor' ? CONV_FILE[coreConveyor[ch]] : TILE_FILE[type];
   if (!file) { bad(`no tile file mapping for TileType '${type}' (legend '${ch}')`); legendBad++; continue; }
   if (TILE_LEGEND[ch] !== file) { bad(`legend '${ch}': art maps '${TILE_LEGEND[ch]}' but core TileType '${type}' needs '${file}'`); legendBad++; }
   if (!TILES[file]) { bad(`tile art missing: ${file}`); legendBad++; }
@@ -313,6 +326,13 @@ for (const [label, ids, coreIds] of [['fur', FUR_IDS, unionOf('FurId')], ['hair'
   if (ids.join(',') !== coreIds.join(',')) { bad(`${label} ids drift: art [${ids}] vs core [${coreIds}]`); idBad++; }
 }
 check(idBad === 0, 'hero fur/hair/gender ids match core/tower-types.ts unions');
+
+const tileTypes = unionOf('TileType');
+let tileMapBad = 0;
+for (const t of tileTypes) if (!TILE_FILE[t]) { bad(`TILE_FILES missing TileType '${t}'`); tileMapBad++; }
+for (const t of Object.keys(TILE_FILE)) if (tileTypes.indexOf(t) < 0) { bad(`TILE_FILES has unknown TileType '${t}'`); tileMapBad++; }
+for (const ch of Object.keys(coreConveyor)) if (!CONV_FILE[coreConveyor[ch]]) { bad(`CONVEYOR_FILES missing dir '${coreConveyor[ch]}'`); tileMapBad++; }
+check(tileMapBad === 0, `core/tile-art.ts TILE_FILES covers all ${tileTypes.length} TileTypes + ${Object.keys(coreConveyor).length} conveyor dirs (single source for MapView and this gate)`);
 
 const expectedFiles = [];
 for (const n of Object.keys(TILES)) expectedFiles.push([join(RES, 'tiles', `${n}.png`), `tiles/${n}`]);

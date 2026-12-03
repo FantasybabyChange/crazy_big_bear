@@ -462,25 +462,27 @@ Chapter {
 
 **复用**：12 精灵（7 熊+5 杂兵，其中 spectacled/polar 释放留后续章节；四同伴用 brown/panda/sun/sloth）、12 音乐 loop、rng、Cocos 工程壳、Ui toolkit（token/节点工厂/UiKit dialogue/modal/toast）、Background AMBIENT 氛围、storage、微信构建链路、check:cocos/audit:build/sync:cocos 工具、tests 框架、export-sprites PNG 编码器（生成 tileset / 主角 / Boss）。
 
-**废弃**：battle.ts 自动战斗、growth.ts 放置经济、StageDef waves、BattleView 事件回放、GameManager 挂机循环、蜂蜜库存（普通拾取）、本章重置、离线收益、小k/绿绿两只熊。
+**废弃**：battle.ts 自动战斗、growth.ts 放置经济、StageDef waves、BattleView 事件回放、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false`**，TowerManager 为活动入口，回滚 = 翻两个布尔）、蜂蜜库存（普通拾取）、本章重置、离线收益、小k/绿绿两只熊。
 
 **重新引入（魔塔新实现，非复用旧放置代码）**：装备 3 槽位（武器/防具/饰品）、等级与经验成长。
 
-**新增**：主角熊（独立化身，默认名 super bear，**新增精灵**）、四同伴收集与技能系统、气力经济、10 Boss 精灵、tileset 图集（**29 图素，legend 阶段 1 已定稿**）、FloorDef/TileDef 数据模型、魔塔 core 规则（确定性预算+技能修正）、移动输入、逐层存档、魔塔布局。
+**新增**：主角熊（独立化身，默认名 super bear，**分层精灵 18 张已出**）、四同伴收集与技能系统（core 已落地，技能按钮 UI 待第二轮）、气力经济（core 已落地）、10 Boss 精灵（**F10 boss10 已出**，其余 9 待阶段 4）、tileset 图集（**29 图素已出**，legend 阶段 1 定稿）、FloorDef/TileDef 数据模型（已落地）、魔塔 core 规则（确定性预算+技能修正，已落地）、移动输入（**MapView/MoveInput 已落地**）、逐层存档（已落地）、魔塔布局（**第一轮最简 HUD 已落地**，完整面板待第二轮）。
 
 ### 4.10 开放问题（魔塔轴）
 
-- 主角精灵像素稿（已定新增，阶段 2 出稿入 STYLE；默认名 super bear 已定）
+- 主角精灵像素稿（**已出**：分层 18 张，身体 8/发型 8/性别 2，入 STYLE；默认名 super bear 已定；「形象」面板待视图第二轮）
 - 同伴收集点具体格位与营救剧情文案（阶段 3/4）
 - 各层具体 13×13 网格布局（**F10 教学层已落地** data/floors.json，阶段 4 逐层设计 F9–F1）
-- Boss 数值与特殊能力分配精调（**F10 金牌主管已求解器验证**，F9–F1 阶段 4/5）
-- 技能 X 值与气力经济精调、装备池具体件数与数值（**初稿已落地**：5 技能 + 6 装备，阶段 3/5 精调扩充）
-- tileset 逐图素像素稿（阶段 2 最小集 → 阶段 4 全集，入 STYLE）
+- Boss 数值与特殊能力分配精调（**F10 金牌主管已求解器验证 + 精灵已出**，F9–F1 阶段 4/5）
+- 技能 X 值与气力经济精调、装备池具体件数与数值（**初稿已落地**：5 技能 + 6 装备，阶段 3/5 精调扩充；技能按钮 UI 待视图第二轮）
+- tileset 逐图素像素稿（**29 图素已出**入 STYLE；逐 biome 地板覆写延后阶段 4，biome 氛围方案待定——图素全不透明会遮住 Background）
 - 主线长线悬念在魔塔语境下重议（逃生框架保留）
 - 已发布放置版体验版的长期定位（用户已选保持不动，魔塔版可玩前暂停微信上传）
 
 ## 讨论记录
 
+- 2026-12-03 阶段 2 视图第一轮实施（F10 在 Cocos 里可走格子）：新增 core/tile-art.ts（字符→图素文件单一真源，TILE_FILES 26 + CONVEYOR_FILES 4 + tileFile）、view/MapView.ts（CELL=48 三层容器 + 脏标记增量 + 实体节点池 + 主角 body→hair→gender 分层）、view/MoveInput.ts（D-pad/滑动 20px 阈值/方向键 WASD/点相邻格）、game/TowerManager.ts（最小驱动：SHOW_ALL + 加载 4 JSON/29 图素/18 主角层/entity 精灵/audio + 存档 + 最简 HUD + step 结算 + 事件末 4 行播报 + 点怪 toast 预览 + 重开本档）。场景入口切换用「保留禁用」：GameRoot `_components=[6,7,20]`，GameManager `_enabled:false`、TowerManager `_enabled:true`；check:cocos **只增不减**（新增 4 条断言 + TowerManager SHOW_ALL 正则 + 第 6 组改解析 tile-art 去硬编码 + TileType 覆盖校验）。tests/tower.test.ts +7（tile-art 视觉映射）→ 魔塔 68 / 全库 **109 全绿**；sync:cocos copied=2、assets:cocos created=3、typecheck 干净、check:cocos ALL PASSED（136 metas / assets **1678KB** / code 164KB）、build **60.8kb 未变**（preview 冻结）。**有意偏离 8 条**：入口保留禁用 / tile-art 放 core / 陷阱视觉自己判不改 tileAt 语义 / 实体节点池 / Background 氛围延后（图素全不透明会遮背景）/ 点怪只 toast 预览 / 本轮 step 不传 skills / F9 数据缺失楼梯只进入不切层。已回写 TECH §10.3/10.4/10.5/10.7/10.8/10.12 + DECISIONS 13 条 + PORTING 包体 + 本文件 4.9/4.10。**下一步**：微信构建（GUI 重填真实 AppID）→ audit:build → DevTools 跑真实产物 → 真机验收；然后视图第二轮（完整 HUD/技能按钮/战斗预览卡/形象面板/背包手动使用/剧情接线）。
+- 2026-12-03 阶段 2 美术实施（29 图素 + 18 主角层 + boss10，共 60 PNG 全 16×16）：新增 tools/png-meta.mjs（共享 PNG 编码器 + image meta 生成保留既有 uuid + validateArt + 翻转/旋转）、tools/art/tiles.mjs、tools/art/hero.mjs、export-tiles.mjs、export-hero.mjs；export-sprites 改为写 PNG+meta（原先只写 PNG 会造无 meta 孤儿）并追加 boss10。npm scripts tiles:cocos / hero:cocos / sprites:cocos。图素全不透明自包含（道具/机关带地板底色），幻象墙与墙同图、trap.png 是揭示后样子；传送带四向/楼梯上下由翻转旋转派生。主角毛色 baked 进身体 PNG（Sprite.color 是 multiply tint 不能黑变白），发型高光改 office-partition 灰小面积点缀（原全宽白边像头带、发块压眼，目视验收后修正），发块 row3/眉 row5/眼 row6。色值全复用 STYLE token 无新色。check:cocos ALL PASSED（132 metas / assets 1655KB）。**已提交 `0874b46`（用户拍板只提交不 push，未推送）**。地板逐 biome 覆写延后阶段 4。已回写 TECH §10.11 + DECISIONS + STYLE + PORTING。
 - 2026-12-03 阶段 1 实施（core 魔塔规则 + 单测 + F10 求解器）：新增 core/tower-types、floor、progress、tower-save、tower、solver 六文件 + loader.buildTowerData，data/hero、companions、equips、floors 四 json，tests/tower.test.ts 61 测试（combat 17 / progress 8 / move 10 / mechanism 14 / save 6 / solver 5）。放置 core 与 preview 零改动。验证门全绿：102 测试 / typecheck / sync:cocos / check:cocos ALL PASSED / build 60.8kb 未变。实施偏离 8 条与成长公式、技能数值、装备池、F10 布局、预算复核已回写 TECH §10.10 与 DECISIONS。修掉草案 legend 字符冲突（门 1/2/3、传送带 U/D/L/R）、F10 grid 门位 off-by-one、重箱二次推动陈旧映射、canon 名被 ≤8 截断四处 bug。下一步阶段 2：export-tiles 最小图素集 + 主角分层 18 张 + F10 Boss 精灵 → MapView/TowerManager/移动输入 → 微信构建 + audit:build + DevTools + 真机验收。
 - 2026-12-03 第六轮（主角/同伴模型细化，用户主导）：用户提出小k/绿绿去掉；默认玩法是一只熊=主角，要逃出血汗工厂；四只默认熊（chaos/川宝/强熊/幻幻）是同事/同伴，只提供能力和帮助、不提供默认属性；属性是主角自己的，可通过升级/装备增加；气力用来释放技能，主角有默认技能，不同熊提供不同技能；默认只有一只熊同伴，后续随剧情推动收集所有熊帮助主角完成第一章。问答确认六项：独立新主角+四同伴 / 第一章集齐四只熊（开局 1 只）/ 升级+装备+气力（推翻第五轮砍装备）/ 主动技能耗气力+保留探索被动 / 确定性预算+技能可选修正 / 等级+装备+补给三来源且气力随移动恢复。用户追加「宝石设定与加班逃离关联不大，换个设定替换」→ 确认改为**职场续命补给**（浓咖啡/劳保护具/便当零食），药水改奶茶/大餐，钥匙改门禁卡。连带影响：绿绿「静滞」克制取消，传送带/泥沼改纯移动谜题；同伴收集顺序对齐楼层机关需求（chaos 开局 / 强熊 F9 / 幻幻 F6 / 川宝 F5）。**主角定稿（用户拍板）：默认名「super bear」，形象新增精灵**（走 export-sprites 管线，不复用 black/polar）。沉淀：第 4 节重写为主角+同伴模型（4.1–4.10）、GDD/TECH §10/DECISIONS/STYLE/PORTING/AGENTS 同步。
 - 2026-12-03 第五轮（玩法彻底转向，用户主导）：用户提出初始 4 熊特长不同（chaos 血厚敦实/强熊 稳定老实/川宝 机智变化多/幻幻 沉迷做梦技术好），第一章改魔塔式——从十层下到一层，每层一个 Boss，沿路收集熊升级属性，每层地图玩法不同（找机关/解密）。问答确认四分叉：彻底改魔塔（放弃放置）/保留血汗工厂主题/四熊可切换特长=探索能力/本轮先定文档与计划。再确认三设计点：Boss 全部新增 10 精灵/队伍共享属性/v1 砍装备蜂蜜本章重置回归经典。核实技术约束：tiled-map 模块已裁剪→tileset 精灵渲染；无移动输入需全新实现；10 biome 倒序复用；小k/绿绿精灵已存在。沉淀：第 4 节魔塔设计、GDD 重写、TECH §10、DECISIONS 转向决策、STYLE tile/Boss 规格、PORTING 更新、旧放置系统标记作废。

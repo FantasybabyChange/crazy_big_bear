@@ -6,7 +6,8 @@ import floorsRaw from '../data/floors.json';
 import { buildTowerData } from '../core/loader';
 import { bestSkillCombo, previewCombat, resolveCombat, step } from '../core/tower';
 import { solveFloor } from '../core/solver';
-import { tileAt, stateOf, findTile, bossDefeated } from '../core/floor';
+import { tileAt, stateOf, findTile, bossDefeated, emptyFloorState } from '../core/floor';
+import { CONVEYOR_FILES, TILE_FILES, tileFile } from '../core/tile-art';
 import {
   availableSkills,
   computeStats,
@@ -724,5 +725,92 @@ describe('tower-solver', () => {
     expect(r.save.floor).toBe(9);
     expect(r.save.pos).toEqual({ x: 3, y: 1 });
     expect(findTile(lower, 'stairsUp')).toHaveLength(1);
+  });
+});
+
+describe('tile-art visual mapping', () => {
+  const ART_FILES = [
+    'floor', 'wall', 'door-y', 'door-b', 'door-r', 'tech', 'gate', 'illusion', 'crack',
+    'thorn', 'trap', 'conveyor-u', 'conveyor-d', 'conveyor-l', 'conveyor-r', 'swamp',
+    'block', 'plate', 'stairs-down', 'stairs-up', 'tea', 'meal', 'coffee', 'armor',
+    'lunch', 'card-y', 'card-b', 'card-r', 'equip',
+  ];
+
+  it('TILE_FILES covers every TileType and resolves to the 29 exported art files', () => {
+    const types = Object.keys(TILE_FILES);
+    expect(types).toHaveLength(26);
+    const files: string[] = [];
+    for (const t of types) {
+      const f = TILE_FILES[t as keyof typeof TILE_FILES];
+      expect(ART_FILES).toContain(f);
+      if (files.indexOf(f) < 0) files.push(f);
+    }
+    for (const d of Object.keys(CONVEYOR_FILES)) {
+      const f = CONVEYOR_FILES[d];
+      expect(ART_FILES).toContain(f);
+      if (files.indexOf(f) < 0) files.push(f);
+    }
+    expect(files.sort()).toEqual(ART_FILES.slice().sort());
+  });
+
+  it('hidden trap looks like floor, revealed trap shows the trap marker', () => {
+    const f = mkFloor(['#####', '#.X.#', '#####']);
+    const st = emptyFloorState();
+    expect(tileFile(f, st, 2, 1)).toBe('floor');
+    st.revealed.push('2,1');
+    expect(tileFile(f, st, 2, 1)).toBe('trap');
+  });
+
+  it('illusion looks like wall art until revealed, then floor', () => {
+    const f = mkFloor(['#####', '#.I.#', '#####']);
+    const st = emptyFloorState();
+    expect(tileFile(f, st, 2, 1)).toBe('illusion');
+    st.revealed.push('2,1');
+    expect(tileFile(f, st, 2, 1)).toBe('floor');
+  });
+
+  it('conveyor picks the art matching its grid direction', () => {
+    const f = mkFloor(['#######', '#.UDLR#', '#######']);
+    const st = emptyFloorState();
+    expect(tileFile(f, st, 2, 1)).toBe('conveyor-u');
+    expect(tileFile(f, st, 3, 1)).toBe('conveyor-d');
+    expect(tileFile(f, st, 4, 1)).toBe('conveyor-l');
+    expect(tileFile(f, st, 5, 1)).toBe('conveyor-r');
+  });
+
+  it('pushed block vacates its origin and occupies the destination', () => {
+    const f = mkFloor(['######', '#.P..#', '######']);
+    const st = emptyFloorState();
+    expect(tileFile(f, st, 2, 1)).toBe('block');
+    st.pushed['2,1'] = { x: 3, y: 1 };
+    expect(tileFile(f, st, 2, 1)).toBe('floor');
+    expect(tileFile(f, st, 3, 1)).toBe('block');
+  });
+
+  it('picked pickup / opened door / broken crack all render as floor', () => {
+    const f = mkFloor(['#######', '#.a1C.#', '#######']);
+    const st = emptyFloorState();
+    expect(tileFile(f, st, 2, 1)).toBe('coffee');
+    expect(tileFile(f, st, 3, 1)).toBe('door-y');
+    expect(tileFile(f, st, 4, 1)).toBe('crack');
+    st.picked.push('2,1');
+    st.opened.push('3,1');
+    st.broken.push('4,1');
+    expect(tileFile(f, st, 2, 1)).toBe('floor');
+    expect(tileFile(f, st, 3, 1)).toBe('floor');
+    expect(tileFile(f, st, 4, 1)).toBe('floor');
+  });
+
+  it('every F10 cell resolves to a known art file', () => {
+    const f = DATA.floors['10'];
+    const st = stateOf(defaultSave(DATA), 10);
+    for (let y = 0; y < f.h; y++) {
+      for (let x = 0; x < f.w; x++) {
+        expect(ART_FILES).toContain(tileFile(f, st, x, y));
+      }
+    }
+    expect(tileFile(f, st, 0, 0)).toBe('wall');
+    expect(tileFile(f, st, 1, 1)).toBe('floor');
+    expect(tileFile(f, st, 6, 11)).toBe('stairs-down');
   });
 });

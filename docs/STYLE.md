@@ -40,7 +40,7 @@
 - 杂兵复用现有 5 精灵（wolf/boar/bat/blackbear/wolfking）改职场名。
 
 **主角与同伴精灵（第六轮）**：
-- **主角熊**：独立化身，默认名「super bear」。**形象新增精灵 + 可自定义**（用户拍板，不复用 black/polar）：16×16 字符图 + 调色板，走 export-sprites 同一管线与 meta 规格（nearest + trimType none + packable false + /spriteFrame 子资产路径），过 tests sprites 组；scale 3 与图素对齐。像素稿阶段 2 定。形象方向：贴合「super bear」名号与血汗工厂逃生主题（荒诞混搭，可带工装/安全帽/工牌元素）。
+- **主角熊**：独立化身，默认名「super bear」。**形象新增精灵 + 可自定义**（用户拍板，不复用 black/polar）：16×16 字符图 + 调色板，走 export-sprites 同一管线与 meta 规格（nearest + trimType none + packable false + /spriteFrame 子资产路径），过 check:cocos 第 6 组；scale 3 与图素对齐。**像素稿已落地（分层 18 张，见下条）**。形象方向：贴合「super bear」名号与血汗工厂逃生主题（荒诞混搭，可带工装/安全帽/工牌元素）。
 - **主角形象自定义（分层合成，只主角）**：性别 2 × 毛色 8 × 发型 8 = 128 组合。
   - **性别（2）**：男（粗眉/无睫毛/轮廓方正）、女（睫毛 1-2px/可选腮红/轮廓略圆），靠眼部像素细节区分。
   - **毛色（8，全复用现有熊色板 token，不引入新颜色）**：棕 #8B5A2B(brown) / 黑 #2E2A28(black) / 白 #E8F0F2(polar) / 奶油 #F2EFE6(panda) / 深棕 #4A3222(sun) / 灰棕 #3B332C(sloth) / 眼镜棕 #4A3A2A(spectacled) / 金 #C9A227(gold，super bear 专属)。
@@ -176,6 +176,8 @@ legend 字符列 = `core/floor.ts` 的 `TILE_CHARS`（阶段 1 已定稿，**29 
 圆角 ≤6px（按钮 4、卡片 6）；硬阴影 0 3px 0 深色，按下 translateY(2px) 阴影减到 1px；描边 2-3px solid 深色；不用渐变与模糊。
 
 Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位**或 **Label 描边（outline）**替代；圆角用 Graphics roundRect 或直角+描边近似；按下反馈用 Button `Transition.SCALE`（target 必须设背景子节点，设自身会 touchCancel）。token 表 T 与本文件色板逐项对齐，新颜色先入本表再进 T。
+
+魔塔侧（视图第一轮已落地，`TowerManager.buildRoot`，色值全复用 T 无新色）：网格 `CELL=48`（16×16 源 scale 3），13×13=624px，外框 660×660 纯色 `T.ink`（图素全不透明，Background 氛围不可行）。字号：topbar 标题 22 bold goldHi / 楼层 16 textHi / 门禁卡 15 textDim / 静音按钮 15；面板主角名 22 bold goldHi / 属性行 16 text / 气力与库存行 14 textDim / 楼层目标 15 green / 事件播报 14 textDim wrap（末 4 行）/ 分区标题 16 bold goldHi / 提示 12 textDim。**D-pad 4 按钮 72×72、箭头字号 26**，十字间距 72px；重开本档按钮 120×36 字号 14。分隔线 2px `T.ink`。完整坐标表见 TECH §10.5。
 
 ## 音频规格
 

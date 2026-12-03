@@ -16,8 +16,9 @@ export const DEFAULT_COMPANION: CompanionId = 'chaos';
 export const START_FLOOR = 10;
 export const NAME_MAX = 8;
 
-const FURS: FurId[] = ['brown', 'black', 'polar', 'panda', 'sun', 'sloth', 'spectacled', 'gold'];
-const HAIRS: HairId[] = ['flat', 'ahoge', 'spike', 'part', 'long', 'bun', 'curl', 'mohawk'];
+export const FUR_IDS: FurId[] = ['brown', 'black', 'polar', 'panda', 'sun', 'sloth', 'spectacled', 'gold'];
+export const HAIR_IDS: HairId[] = ['flat', 'ahoge', 'spike', 'part', 'long', 'bun', 'curl', 'mohawk'];
+export const GENDER_IDS: Gender[] = ['male', 'female'];
 const COMPANIONS: CompanionId[] = ['chaos', 'mimi', 'chuan', 'huanhuan'];
 
 export function defaultSave(data: TowerGameData): TowerSaveData {
@@ -85,8 +86,8 @@ function parseAppearance(v: unknown, fallback: Appearance): Appearance {
   if (!v || typeof v !== 'object') return { ...fallback };
   const a = v as Record<string, unknown>;
   const gender: Gender = a.gender === 'female' ? 'female' : 'male';
-  const fur = FURS.indexOf(a.fur as FurId) >= 0 ? (a.fur as FurId) : fallback.fur;
-  const hair = HAIRS.indexOf(a.hair as HairId) >= 0 ? (a.hair as HairId) : fallback.hair;
+  const fur = FUR_IDS.indexOf(a.fur as FurId) >= 0 ? (a.fur as FurId) : fallback.fur;
+  const hair = HAIR_IDS.indexOf(a.hair as HairId) >= 0 ? (a.hair as HairId) : fallback.hair;
   return { gender, fur, hair };
 }
 
