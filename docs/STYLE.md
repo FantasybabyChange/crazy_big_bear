@@ -31,7 +31,7 @@
 **图素 tileset**（`tools/export-tiles.mjs` 复用 export-sprites 的纯 Node PNG 编码器，输出 `assets/resources/tiles/`）：
 - 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3 → 48px；13×13 网格 = 624×624。
 - meta 同精灵规格：`nearest` + `trimType:none` + `packable:false`，加载 `tiles/${name}/spriteFrame` 子资产路径。
-- 图素清单（约 28-32）：墙/地板/黄门/蓝门/红门/密码门/幻象墙/裂纹墙/楼梯下/楼梯上/荆棘/隐藏陷阱/重箱/开关/联动门/传送带×4向/泥沼/奶茶/大餐/浓咖啡/劳保护具/便当零食/黄门禁卡/蓝门禁卡/红门禁卡/装备。
+- 图素清单（**29 张，阶段 1 legend 已定稿**）：墙/地板/黄门/蓝门/红门/密码门/幻象墙/裂纹墙/楼梯下/楼梯上/荆棘/隐藏陷阱/重箱/开关/联动门/传送带×4向/泥沼/奶茶/大餐/浓咖啡/劳保护具/便当零食/黄门禁卡/蓝门禁卡/红门禁卡/装备。逐张 legend 字符与色值见下方 token 表。
 - 新颜色先入下方「魔塔图素 token」表再进代码。
 
 **Boss 精灵**（10 个全新，扩展 export-sprites 的 SPRITES 字符画表）：
@@ -53,29 +53,37 @@
 
 ### 魔塔图素 token（新颜色先入本表）
 
-| token | 值 | 用途 |
-|---|---|---|
-| tile-floor | #3A4A3E | 地板（biome 地面 field 色微调，逐层可覆写） |
-| tile-wall | #2A1F12 | 墙（复用 wood-dark） |
-| tile-door-y | #C9A227 | 黄门（复用 gold） |
-| tile-door-b | #7FB3D5 | 蓝门（复用 blue） |
-| tile-door-r | #EF5350 | 红门（复用 red） |
-| tile-tech | #3A5A6B | 密码门（复用 office-screen） |
-| tile-thorn | #7A6A7A | 荆棘（复用 thorns 地面 edge） |
-| tile-conveyor | #4A4E52 | 传送带（复用 office-conveyor） |
-| tile-swamp | #3E5A4A | 泥沼（复用 swamp 水色） |
-| tile-coffee | #5A3A22 | 浓咖啡/功能饮料（攻+2，复用 office-coffee；图素叠 red 攻标记保可读） |
-| tile-armor | #8A8F94 | 劳保护具/安全帽（防+2，复用 office-partition；图素叠 blue 防标记） |
-| tile-lunch | #7DCE82 | 便当/零食（HP上限+50，复用 green） |
-| tile-tea | #D2B48C | 奶茶/快乐水（HP+100，新 token 奶茶 tan） |
-| tile-meal | #E8912A | 大餐/下午茶（HP+300，复用 sun 胸橙斑） |
-| tile-card-y | #C9A227 | 黄门禁卡（复用 gold，与黄门同色表对应） |
-| tile-card-b | #7FB3D5 | 蓝门禁卡（复用 blue） |
-| tile-card-r | #EF5350 | 红门禁卡（复用 red） |
-| tile-equip | #F2F5E8 | 装备拾取（复用 office-light） |
-| tile-stairs | #F5C542 | 楼梯（复用 gold-hi） |
+legend 字符列 = `core/floor.ts` 的 `TILE_CHARS`（阶段 1 已定稿，**29 字符互不重复 → 26 个 TileType**，传送带四向共用一个 type）。**门用 `1/2/3`、传送带用大写 `U/D/L/R`**，避免与道具 `d`(护具)/`l`(便当)/`r`(红卡) 撞字符。图素文件名 = token 去掉 `tile-` 前缀（传送带四向另出 `conveyor-u/d/l/r`，楼梯上下另出 `stairs-down/up`），共 29 张。
 
-地板/墙基色逐层可按 biome 色板覆写（复用现有 10 biome 地面 edge/field），保持楼层氛围辨识。机关/道具/门用固定 token 保证全局可读一致。**第六轮宝石→职场续命补给**：原 tile-gem-atk/def/hp 由 tile-coffee/tile-armor/tile-lunch 取代，tile-potion 拆为 tile-tea/tile-meal，钥匙改门禁卡 tile-card-*。
+| token | legend | 值 | 用途 |
+|---|---|---|---|
+| tile-floor | `.` | #3A4A3E | 地板（biome 地面 field 色微调，逐层可覆写） |
+| tile-wall | `#` | #2A1F12 | 墙（复用 wood-dark） |
+| tile-door-y | `1` | #C9A227 | 黄门（复用 gold） |
+| tile-door-b | `2` | #7FB3D5 | 蓝门（复用 blue） |
+| tile-door-r | `3` | #EF5350 | 红门（复用 red） |
+| tile-tech | `T` | #3A5A6B | 密码门（复用 office-screen） |
+| tile-illusion | `I` | #2A1F12 | 幻象墙（**与墙同色**，揭示前不可辨；揭示后叠 office-paper 纸白提示可穿） |
+| tile-crack | `C` | #3A2B1E | 裂纹墙（复用 wood 墙基 + ink 裂纹线，chaos 撞碎） |
+| tile-gate | `G` | #8A8F94 | 联动门（复用 office-partition 金属闸，开关控制开闭） |
+| tile-plate | `O` | #C0392B | 开关（复用 office-clock 打卡机红；触发后变 green #7DCE82） |
+| tile-block | `P` | #E8E4D8 | 重箱（复用 office-paper 纸箱/文件箱 + wood 描边，强熊推） |
+| tile-thorn | `^` | #7A6A7A | 荆棘（复用 thorns 地面 edge） |
+| tile-trap | `X` | #2A2A2E | 隐藏陷阱（**未揭示与地板同色**；川宝揭示后显 office-toner 碳粉黑） |
+| tile-conveyor | `U/D/L/R` | #4A4E52 | 传送带（复用 office-conveyor；四向各出一张，箭头用 office-light） |
+| tile-swamp | `~` | #3E5A4A | 泥沼（复用 swamp 水色） |
+| tile-coffee | `a` | #5A3A22 | 浓咖啡/功能饮料（攻+2，复用 office-coffee；图素叠 red 攻标记保可读） |
+| tile-armor | `d` | #8A8F94 | 劳保护具/安全帽（防+2，复用 office-partition；图素叠 blue 防标记） |
+| tile-lunch | `l` | #7DCE82 | 便当/零食（HP上限+50，复用 green） |
+| tile-tea | `h` | #D2B48C | 奶茶/快乐水（HP+100，新 token 奶茶 tan） |
+| tile-meal | `H` | #E8912A | 大餐/下午茶（HP+300，复用 sun 胸橙斑） |
+| tile-card-y | `y` | #C9A227 | 黄门禁卡（复用 gold，与黄门同色表对应） |
+| tile-card-b | `b` | #7FB3D5 | 蓝门禁卡（复用 blue） |
+| tile-card-r | `r` | #EF5350 | 红门禁卡（复用 red） |
+| tile-equip | `E` | #F2F5E8 | 装备拾取（复用 office-light） |
+| tile-stairs | `>` `<` | #F5C542 | 楼梯下/上（复用 gold-hi，箭头方向区分） |
+
+地板/墙基色逐层可按 biome 色板覆写（复用现有 10 biome 地面 edge/field），保持楼层氛围辨识。机关/道具/门用固定 token 保证全局可读一致。**第六轮宝石→职场续命补给**：原 tile-gem-atk/def/hp 由 tile-coffee/tile-armor/tile-lunch 取代，tile-potion 拆为 tile-tea/tile-meal，钥匙改门禁卡 tile-card-*。**阶段 1 补齐 6 个机关 token**（illusion/crack/gate/plate/block/trap），全部复用现有色值无新色；幻象墙与隐藏陷阱刻意与墙/地板同色，靠同伴被动揭示后才显形，这是「识破」被动的视觉兑现。
 
 ## UI 色板 token
 

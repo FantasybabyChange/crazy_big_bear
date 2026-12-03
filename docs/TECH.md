@@ -1,6 +1,6 @@
 # 疯狂大熊 技术栈与代码实现
 
-状态：H5 预览三期已完成；Cocos 代码移植已完成，放置版体验版已发布；**玩法第五轮转向魔塔式，魔塔技术设计见 §10（待实施），§3-4 描述的放置实现将在阶段 1 起被替换**　更新：2026-12-03　适用：当前 main 分支代码
+状态：H5 预览三期已完成（冻结）；Cocos 代码移植已完成，放置版体验版已发布；**玩法第五轮转向魔塔式、第六轮细化为主角+四同伴+形象自定义；魔塔阶段 1（core 规则 + 61 单测 + F10 求解器）已落地，见 §10.10；§3-4 描述的放置实现待阶段 2 视图迁移时替换**　更新：2026-12-03　适用：当前 main 分支代码
 
 本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md，Cocos 移植实施记录见 PORTING.md。
 
@@ -311,7 +311,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 | 阶段 | 内容 | 验证门 |
 |---|---|---|
 | 0 | 设计文档定稿（本轮交付） | 用户批准 |
-| 1 | core 魔塔规则纯 TS + 单测（确定性战斗数学/移动/门禁卡/机关/楼层状态/同伴被动判定/逐层存档）；配自动求解器验证 F10 可解 | npm test + typecheck |
+| 1 | **已完成 2026-12-03**：core 魔塔规则纯 TS（tower-types/tower/floor/progress/tower-save/solver）+ 61 单测（确定性战斗数学/移动/门禁卡/机关/楼层状态/同伴被动进度门/养成/逐层存档）+ 贪心 BFS 求解器验证 F10 可解；data/hero+companions+equips+floors(F10) 落地。详见 §10.10 | npm test 102 全绿 + typecheck + sync:cocos + check:cocos + build 全过 |
 | 2 | F10 垂直切片：tileset 渲染 + 移动输入 + HUD + 战斗预览 + 楼梯（占位 Boss 借 wolfking / 最小 tileset） | check:cocos + build + 微信构建 + audit:build + DevTools |
 | 3 | 主角养成（等级/经验/装备 3 槽位）+ 气力经济 + 主角默认技能 + 四同伴收集与主动技能（chaos 开局 / 强熊 F9 / 幻幻 F6 / 川宝 F5） | 同上 |
 | 4 | 10 层内容 + 机关 + 10 新 Boss 精灵 + 全 tileset + 剧情 | 同上 + 真机 |
@@ -326,57 +326,70 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 
 玩法真源 DESIGN.md 第 4 节。本节是代码实施参考：数据模型、渲染、输入、布局、存档、测试、复用/废弃。**阶段 1 起 core 魔塔规则替换放置 battle/growth；§3-4 的放置战斗模型与 view 回放在魔塔版废弃。**
 
-### 10.1 数据模型（core/types.ts 重写）
+> **阶段 1 落地偏离（2026-12-03）**：魔塔 core 走**独立新文件**（tower-types / tower / floor / progress / tower-save / solver），放置 core/types/battle/growth **原样保留**，以保住现有 41 测试与冻结的 preview、现存 bear_cocos 视图不破坏；放置 core 待阶段 2 视图迁移时再废弃。终态仍是本节描述的替换。
+
+### 10.1 数据模型（阶段 1 落在 core/tower-types.ts）
 
 ```
-Stats { hp, hpMax, atk, def, qi, qiMax }      // 主角独有，无 spd（魔塔无行动条）；qi=气力
+TowerStats { hp, hpMax, atk, def, qi, qiMax }   // 主角独有，无 spd（魔塔无行动条）；qi=气力
 Special = 'first' | 'double' | 'vamp' | 'solid'   // 先攻/连击/吸血/坚固
-EnemyInst { id, kind, name, stats:{hp,atk,def}, special:Special[] }   // 按层实例化，kind 引用现有 5 杂兵精灵或 10 新 Boss
+EnemyInst { id, kind, name, hp, atk, def, special:Special[], exp }   // 按层内联实例化，kind 引用现有 5 杂兵精灵或 10 新 Boss
 CompanionId = 'chaos' | 'mimi' | 'chuan' | 'huanhuan'   // 四同伴，小k/绿绿删除
 Passive = 'brute' | 'push' | 'detect' | 'decode'        // 硬闯/稳推/识破/解码，已收集即常驻
 SkillKind = 'damage' | 'heal' | 'shield' | 'pierce'     // 加伤/回血/护盾/破防
-SkillDef { id, name, owner:'hero'|CompanionId, kind:SkillKind, power:number, qiCost:number }
+TowerSkillDef { id, name, owner:'hero'|CompanionId, kind:SkillKind, power:number, qiCost:number }
+CompanionDef { id, name, species, personality, passive:Passive, skill:TowerSkillDef }
 EquipSlot = 'weapon' | 'armor' | 'trinket'
 EquipDef { id, name, slot:EquipSlot, atk?:number, def?:number, hpMax?:number, qiMax?:number }
-TileType = floor|wall|doorY|doorB|doorR|tech|illusion|crack|thorn|trap|conveyor|swamp|block|plate|gate|stairsDown|stairsUp|tea|meal|coffee|armor|lunch|cardY|cardB|cardR|equip
+TileType = floor|wall|doorY|doorB|doorR|tech|gate|illusion|crack|thorn|trap|conveyor|swamp|block|plate|stairsDown|stairsUp|tea|meal|coffee|armor|lunch|cardY|cardB|cardR|equip
 Entity { id, kind:'enemy'|'boss'|'companion', pos:{x,y}, enemy?:EnemyInst, companionId?:CompanionId }
 FloorDef {
-  id:number, biome:BiomeId, name:string, w:13, h:13,
+  id:number, biome:string, name:string, w:13, h:13,
   grid:string[],            // 字符行，静态图素（legend 见 10.2）
-  entities:Entity[],        // 怪/Boss/待营救同伴（按 id 记已击败/已收集）
-  links:Record<string,string[]>,   // 开关 id → 联动门 id[]
+  start:{x,y},              // 本层入口 / 新档出生点
+  entities:Entity[],        // 怪/Boss/待营救同伴（怪按 id 记已击败；同伴按 save.companions 判已收集）
+  links:Record<string,string[]>,   // 开关坐标 "x,y" → 联动门坐标 "x,y"[]
+  equips:Record<string,string>,    // 装备格坐标 "x,y" → equipId（grid 的 E 字符本身不带 id）
   bossId:string, storyPre?:string, storyPost?:string
 }
 FloorState { defeated:string[], picked:string[], opened:string[], broken:string[], revealed:string[], pushed:Record<string,{x,y}> }
-SaveData {
-  version:3, floor:number, pos:{x,y}, stats:Stats,
+TowerSaveData {
+  version:3, floor:number, pos:{x,y},
+  hp:number, qi:number,               // 只存当前值；hpMax/atk/def/qiMax 由 computeStats() 派生，避免双写漂移
   level:number, exp:number,
+  supplies:{coffee,armor,lunch},      // 续命补给拾取累计 = 永久加成来源
   cards:{yellow,blue,red}, drinks:{tea,meal},
   equipment:Record<EquipSlot,string|null>,
   companions:CompanionId[],          // 已收集，开局 ['chaos']，第一章集齐 4
   heroName:string, appearance:Appearance, names:Record<string,string>, storySeen:string[],
-  floors:Record<number,FloorState>, muted:boolean, musicOn:boolean, sfxOn:boolean
+  floors:Record<string,FloorState>, muted:boolean, musicOn:boolean, sfxOn:boolean
 }
-GameData { hero, companions(技能/被动定义), skills:SkillDef[], equips:EquipDef[], enemies(基础定义), floors:FloorDef[], story }
+HeroDef { id, name, base{hpMax,atk,def,qiMax}, growth{hpMax,atk,atkEvery,def,defEvery,qiMax,qiEvery}, levelCap, expBase, expStep, skill, appearance }
+TowerGameData { hero:HeroDef, companions:Record<id,CompanionDef>, equips:Record<id,EquipDef>, floors:Record<id,FloorDef>, skills:TowerSkillDef[] }
 ```
 
-- **形象自定义**：`Appearance { gender:'male'|'female', fur:FurId, hair:HairId }`，FurId 8 值 / HairId 8 值（见 STYLE），SaveData.appearance 持久化，默认 = super bear 出厂组合。**只主角**可自定义。渲染走**分层合成**（身体 8 + 发型 8 + 性别 2 = 18 张 PNG，运行时叠 3 层 Sprite，见 §10.3），非预生成 128 组合。
-
-- **属性来源**：`stats = 等级基础成长(level) + 装备加成(equipment) + 续命补给永久加成(拾取累计)`。同伴**不进 stats**，只贡献 Passive 与 SkillDef。
-- 道具编码进 grid 字符（picked 按坐标记）；怪/Boss/同伴在 entities（defeated 按 id 记，同伴收集进 `companions`）。
-- `FloorState` 去掉 `frozen`（绿绿静滞已删，传送带/泥沼改纯移动谜题）。
+- **属性单一真源**：`computeStats(save, data)` = 等级基础成长 + 装备加成 + 补给累计。存档只写 `hp`/`qi` 两个当前值，其余四项每次派生，杜绝「存档里的 atk 与实际不符」类漂移。
+- **成长公式（初稿已落地）**：`hpMax = 300 + (lv-1)*10`；`atk = 15 + floor((lv-1)/2)`；`def = 10 + floor((lv-1)/3)`；`qiMax = 10 + floor((lv-1)/4)`；`expNeed(lv) = 20 + (lv-1)*15`；上限 20。升级补满气力、并按 hpMax 增量补当前 HP。
+- **形象自定义**：`Appearance { gender:'male'|'female', fur:FurId, hair:HairId }`，FurId 8 值 / HairId 8 值（见 STYLE），SaveData.appearance 持久化，默认 = super bear 出厂组合 `{male, gold, flat}`。**只主角**可自定义。渲染走**分层合成**（身体 8 + 发型 8 + 性别 2 = 18 张 PNG，运行时叠 3 层 Sprite，见 §10.3），非预生成 128 组合。
+- **canon 名不受 ≤8 字限制**：`displayName()` 对默认名直接返回 canon（`super bear` 10 字符），只有玩家自定义名走 `cleanName()`（trim + 截断 8）。
+- 道具编码进 grid 字符（picked 按坐标记）；怪/Boss/同伴在 entities。**装备格例外**：grid 只标 `E`，具体件号查 `FloorDef.equips["x,y"]`。
+- `FloorState` 去掉 `frozen`（绿绿静滞已删，传送带/泥沼改纯移动谜题）。`pushed` 键是重箱**原始**格坐标，值是当前格坐标；再次推动时更新同一条目，不留陈旧映射。
 - 存档键新 `crazy_big_bear_tower_v1`，SAVE_VERSION=3，**旧放置档 `crazy_big_bear_save_v1` 不动**（不同游戏，无迁移）。
 
 ### 10.2 图素字符 legend（grid）
 
 ```
-# 墙   . 地板   D 黄门   B 蓝门   R 红门   T 密码门   I 幻象墙   C 裂纹墙
-> 楼梯下   < 楼梯上   ^ 荆棘   X 隐藏陷阱   P 重箱   O 开关   G 联动门
-u/d/l/r 传送带(上/下/左/右)   ~ 泥沼
+# 墙   . 地板   > 楼梯下   < 楼梯上
+1 黄门   2 蓝门   3 红门   T 密码门   G 联动门   I 幻象墙   C 裂纹墙
+^ 荆棘   X 隐藏陷阱   P 重箱   O 开关   ~ 泥沼
+U/D/L/R 传送带(上/下/左/右)
 h 奶茶   H 大餐   a 浓咖啡(攻+2)   d 劳保护具(防+2)   l 便当零食(HP上限+50)
 y/b/r 门禁卡(黄/蓝/红)   E 装备
 ```
 怪/Boss/待营救同伴不进 grid，在 entities 列表按坐标放置。
+
+> **legend 冲突已修（阶段 1）**：原草案用 `D/B/R` 表门、`u/d/l/r` 表传送带，与道具 `d`(劳保护具)/`l`(便当)/`r`(红卡) 撞字符。现门改数字 `1/2/3`、传送带改大写 `U/D/L/R`，**29 个字符互不重复 → 26 个 TileType**（传送带四向共用一个 type），`tests/tower.test.ts` 有全字符合法性断言。逐字符 → token → 色值映射见 STYLE.md「魔塔图素 token」表（阶段 2 export-tiles 的出图依据，共 29 张）。
+
 
 ### 10.3 渲染（tileset 精灵，TiledMap 不可用）
 
@@ -406,29 +419,53 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 弹窗复用 UiKit（dialogue/modal/toast/nameInput）。战斗预览卡显示「预计损失 X / 可战胜·不可战胜」，含已选技能修正。
 
-### 10.6 战斗 core（确定性 + 技能可选修正）
+### 10.6 战斗 core（确定性 + 技能可选修正，阶段 1 已落地 core/tower.ts）
 
-`resolveCombat(stats, enemy, skills?:SkillDef[]) -> { canWin, loss, turns, qiCost }`：逐回合整数模拟（处理先攻/连击/吸血/坚固叠加），无 rng。普通怪可用闭式公式（DESIGN 4.1），特殊怪走模拟。
+`resolveCombat(stats, enemy, skills?, owned?) -> { canWin, loss, turns, qiCost, myDmg, eDmg, heal, block }`：**统一逐回合整数模拟**（普通怪也走模拟，结果与闭式公式一致，已测），无 rng。`block` 取值 `noDamage|lethal|vampStall|qi|owner`，供 UI 直接提示。
 
-技能修正（确定性，撞怪前可选，校验 `qiCost <= stats.qi`）：
-- `damage` → myDmg + power（turns 减少）
-- `pierce` → 怪防 − power（myDmg 增加）
-- `shield` → loss − power（min 0）
-- `heal` → 战后 HP + power（提高可战胜阈值，预览按修正后 HP 判 canWin）
+结算顺序（已定稿，避免歧义）：
+1. 校验技能归属（`owned` 未含该技能 → `owner`），累加 qiCost；`qiCost > stats.qi` → `qi`。
+2. `eDef = max(0, 怪防 − pierce)`；`base = max(0, 我攻 − eDef)`。
+3. **坚固只减半基础输出**：`base > 0` 时 `base = max(1, floor(base/2))`；`base = 0` 时不触发 min 1（否则凭空造出伤害）。
+4. `myDmg = base + damage技能power`（技能加伤在减半**之后**叠加）；`myDmg <= 0` → `noDamage`。
+5. `eDmg = max(0, 怪攻 − 我防) × (连击 ? 2 : 1)`；`vampHeal = floor(eDmg × 0.5)`。**`vampHeal >= myDmg` → `vampStall`**（怪永远打不死，直接判不可战胜，不进循环）。
+6. `有效HP = min(hpMax, 当前HP + heal技能power)`。**heal 是战前抬升当前 HP、上限 hpMax**（满血时放 heal 无收益，预览会如实显示 heal=0）。
+7. 逐回合：先攻则开局先吃一次 eDmg；每回合我打 myDmg，怪未死则回敬 eDmg 并回 vampHeal；怪死即止。上限 10000 回合兜底。
+8. `loss = max(0, loss − shield技能power)`；`canWin = loss < 有效HP`（**严格小于**，loss ≥ HP 禁止进入）。
 
-`canWin = myDmg>0 && loss<有效HP`。移动撞怪前调预览，canWin 才结算扣 HP、扣气力、怪消失。**每移动一格 qi+1（上限 qiMax）**，在移动结算里恢复。
+`bestSkillCombo(stats, enemy, owned)`：枚举 owned 子集（≤10 个 → ≤1024），取**能赢且 qiCost 最小**的组合，同费取 loss 最小；裸装能赢则返回空数组。求解器与 UI「推荐技能」共用。
 
-### 10.7 测试（阶段 1 重写）
+移动结算：**每「玩家主动一步」qi+1（上限 qiMax）**；被挡的一步不回复，**传送带/泥沼的强制滑行不回复**（避免滑行链刷气力）。撞怪结算顺序 = 扣 qiCost → 扣 loss → 记 defeated → gainExp（升级会补满气力）→ qi+1。
 
-新增 core 魔塔测试：战斗数学（普通+4 特殊+blocked）、**技能四型修正与气力不足拒绝**、**气力随移动恢复与上限**、移动/碰撞、门禁卡/门消耗、推箱、传送带滑行、荆棘/chaos 免疫、幻象/川宝、密码门/幻幻、**同伴未收集时被动不可用（进度门）**、**等级经验成长与装备加成叠加**、存档往返、**F10 自动求解器（BFS/贪心模拟通关验证可解）**。旧 battle/growth 测试随放置 core 废弃移除；music 9 测试保留；sprites 测试组扩展覆盖 10 新 Boss + tileset。
+### 10.7 测试（阶段 1 已落地 tests/tower.test.ts，61 新增 / 全库 102 全绿）
+
+已覆盖：战斗数学（普通 + 先攻/连击/吸血/坚固 + 三特殊叠加 + noDamage/vampStall/lethal）、技能四型修正与 qi/owner 拒绝、bestSkillCombo 最省费、气力随主动步恢复与上限、滑行不回复、移动/墙/边界、门禁卡消耗与缺卡阻挡、道具按坐标只拾一次、Boss 门与楼梯门、撞怪结算与升级、荆棘/陷阱（chaos 免疫、川宝揭示、只伤一次）、裂纹墙/幻象墙/密码门/重箱/开关/联动门的同伴进度门、推箱撞墙阻挡、推箱压开关开门、传送带链式滑行、泥沼冰面滑出、滑行遇墙停、同伴营救去重、装备格、致死机关 dead 标志、存档往返/损坏/版本/ hostile 字段守卫/cloneSave 深拷贝/canon 名与自定义名、**F10 13×13 与 legend 合法性**、**F10 求解器通关 + 跨次确定性**、楼梯跨层。
+
+旧放置 battle/growth/collection/sprites 32 测试与 music 9 测试**原样保留全绿**（放置 core 未动）。sprites 组扩展覆盖 10 新 Boss + tileset 留阶段 2。
 
 ### 10.8 复用 / 废弃 / 重新引入（代码层）
 
 **复用**：core/rng、core/music、core/save 取名链路（customName/nameFor）、platform/storage、Ui.ts（token/工厂/UiKit）、Background.ts AMBIENT、AudioMgr、export-sprites PNG 编码器、check-cocos/audit-build/sync-cocos、tests 框架、微信构建链路。
 **废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环、preview（已冻结）、小k/绿绿数据与精灵占用。
 **重新引入（魔塔新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
-**新增**：core/tower.ts（规则）、core/floor.ts（楼层状态）、core/progress.ts（等级/装备/气力/技能）、data/floors.json、data/companions.json、data/equips.json、tools/export-tiles.mjs、**主角精灵（新增，默认名 super bear）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2）+ appearance 数据与「形象」面板**、10 Boss 精灵、MapView.ts、TowerManager.ts（替换 GameManager 主循环）、移动输入。
+**新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10）、tests/tower.test.ts。
+**新增（阶段 2+ 待做）**：tools/export-tiles.mjs、**主角精灵（默认名 super bear）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2）+「形象」面板**、10 Boss 精灵（F10 Boss 现用 kind `boss10` 占位，精灵待画）、MapView.ts、TowerManager.ts（替换 GameManager 主循环）、移动输入。
 
 ### 10.9 红线继承
 
 魔塔新代码全部继承 Cocos 3.8.8 红线（AGENTS.md）：禁数组展开/ES2019+ 内置、landscape+运行时 SHOW_ALL、Sprite sizeMode 先 CUSTOM、/spriteFrame 子资产路径、Graphics y 向上、assets 禁 .d.ts、改 core/data 必 sync:cocos、验证门 check:cocos+typecheck+测试+build→微信构建→audit:build→DevTools→真机。tileset 与 Boss 精灵走 export-sprites 同一管线与 meta 规格。
+
+### 10.10 阶段 1 落地记录（2026-12-03）
+
+**验证门全绿**：`npm test` 102 passed（放置 32 + music 9 + 魔塔 61）／`npm run typecheck` 干净／`npm run sync:cocos` copied=11 metaCreated=10 orphanRemoved=0／`npm run check:cocos` ALL CHECKS PASSED（82 metas、assets 1649KB、data 14KB、code 140KB）／`npm run build` 60.8kb 未变（preview 冻结未动）。
+
+**F10 教学层已出**（data/floors.json，13×13，biome golden）：出生 (1,1)；浓咖啡 (2,2)/(2,9)、劳保护具 (10,9)、奶茶 (10,2)/(2,10)/(10,10)、黄卡 (6,5)、黄门 (6,7) 是上下半层**唯一**通道；杂兵 催命组长 wolf (4,3) 40/18/5 exp8、@所有人蝙蝠 bat (8,3) 55/20/6 exp10；Boss 金牌主管 (6,10) 120/26/10 exp30 独占楼梯口袋入口，楼梯下 (6,11)。
+
+**预算复核（求解器 + 单测双证）**：裸装 myDmg5/turns24/eDmg16/loss368 ≥ HP300 → 不可战胜；拾咖啡×2 + 护具×1 后 myDmg9/turns14/eDmg14/**loss182** < 300 → 可战胜，与 DESIGN 4.8 示例逐字一致。主角默认技能「奋力一击」(damage 8, qi 3) 单独即可裸装过关（myDmg13/turns10/loss144），印证「技能可作额外修正提前过关」的教学点。求解器 `solveFloor(DATA, fresh, 10, 4000)` 通关、跨次结果逐字确定。
+
+**技能数值初稿已落地**：奋力一击 damage8/qi3、背锅护盾 shield60/qi4、下午茶回血 heal100/qi4、需求三连 damage12/qi5、精准甩锅 pierce10/qi3。装备池 6 件：订书机 weapon+4攻、机械键盘 weapon+8攻、工牌 armor+5防、工位靠垫 armor+9防、保温杯 trinket+150HP上限、降噪耳机 trinket+4气力上限。终局核算 lv20 + 补给(咖啡30/护具30/便当20) + 键盘/靠垫/保温杯 = **攻92 / 防85 / HP上限1640 / 气力14**，落在 DESIGN 4.8「攻90+/防85+/HP1600+」区间。
+
+**阶段 1 有意偏离（已在 §10.1/10.2/10.6 注明）**：① 魔塔 core 独立新文件，放置 core 不动；② 存档只存 hp/qi，其余派生；③ legend 门改 1/2/3、传送带改 U/D/L/R 解字符冲突；④ heal 定为战前抬血上限 hpMax；⑤ 坚固只减半基础输出、技能加伤后叠加；⑥ qi 只按主动步回复、滑行不回复；⑦ 开关「踩上即永久开门」按 DESIGN 4.7 字面实现（重箱用于够不到的开关）；⑧ 下一层数据缺失时楼梯只进入不切层（阶段 1 只有 F10）。
+
+**下一步（阶段 2）**：tools/export-tiles.mjs 出最小图素集 + 主角分层 18 张 + F10 Boss 精灵 → MapView.ts / TowerManager.ts / 移动输入 → 微信构建 + audit:build + DevTools 真机验收。
+

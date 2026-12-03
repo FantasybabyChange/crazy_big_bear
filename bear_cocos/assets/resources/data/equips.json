@@ -1,0 +1,8 @@
+[
+    { "id": "stapler", "name": "订书机", "slot": "weapon", "atk": 4 },
+    { "id": "keyboard", "name": "机械键盘", "slot": "weapon", "atk": 8 },
+    { "id": "badge", "name": "工牌", "slot": "armor", "def": 5 },
+    { "id": "chairpad", "name": "工位靠垫", "slot": "armor", "def": 9 },
+    { "id": "thermos", "name": "保温杯", "slot": "trinket", "hpMax": 150 },
+    { "id": "headphone", "name": "降噪耳机", "slot": "trinket", "qiMax": 4 }
+]

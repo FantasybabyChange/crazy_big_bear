@@ -4,7 +4,7 @@
 目标：微信小游戏首发 → Web/H5 → Steam → 移动端。引擎 Cocos Creator 3.8.8 + TypeScript。
 本文记录已落地的移植实现与剩余构建步骤；H5 现状代码参考见 TECH.md，范围见 GDD.md，决策见 DECISIONS.md，魔塔技术设计见 TECH.md §10。
 
-> **魔塔转向影响（第五轮 + 第六轮主角/同伴细化）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环将在魔塔版被替换（MapView tileset 渲染 + TowerManager 移动探索循环）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵 + tileset 图集（约 28-32 图素）+ **主角精灵（新增）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。第六轮新增数据：companions.json（四同伴技能/被动）、equips.json（装备池）、主角等级/气力/appearance 字段，包体增量可忽略（<2KB）。
+> **魔塔转向影响（第五轮 + 第六轮主角/同伴细化 + 阶段 1 已落地）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环将在魔塔版被替换（MapView tileset 渲染 + TowerManager 移动探索循环）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵 + tileset 图集（**29 图素，legend 阶段 1 已定稿**）+ **主角精灵（新增）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。第六轮新增数据 companions.json/equips.json/hero.json/floors.json **阶段 1 已落地并 sync 进 assets/resources/data**（F10 单层，F9–F1 待阶段 4）。
 
 **本机未装 Cocos Creator / 微信开发者工具 / ffmpeg**，因此端到端运行验证无法在此完成。已用「静态结构校验 + cc 类型桩真类型检查」替代（见第 6 节），最终构建必须在用户的 Cocos 里跑。
 
@@ -13,7 +13,7 @@
 - 工具：Cocos Creator 3.8.8、微信开发者工具（稳定版）。Node 已有 v22.12.0。
 - 账号：mp.weixin.qq.com 注册微信小游戏账号（个人主体），拿到 AppID。**当前工程根 `project.config.json` 的 `wxd1001b264cb4f3a2` 与构建 profiles 的 `wx6ac3f5090a6b99c5` 都是 Cocos 内置占位符，不是自己的 AppID，用它们无法上传体验版**（audit:build 会 FAIL）。微信测试号同样不能上传/生成体验版，只能开发者工具预览+真机调试。
 - 资质：体验版免审核免资质，朋友扫码试玩；正式上线免费个人主体通常需软著 + 自审自查报告（以微信后台游戏类目要求为准）；含内购需企业主体 + 版号，本项目不做。
-- 包体：主包 4MB / 分包总 30MB / 远程不限。当前放置版 `bear_cocos/assets` 合计 **1604KB**（音频 1493KB + 精灵 2KB + 数据 10KB + 代码 100KB），裁剪引擎后主包可容纳。**魔塔版预估增量**：10 Boss 精灵（16×16 PNG，约 +2KB）+ tileset 约 28-32 图素（16×16 PNG，约 +3KB）+ floors.json（10 层网格，约 +15KB）+ companions/equips.json（约 +2KB）+ 魔塔 core/view 代码（含养成/气力/技能/装备，约 +35KB），合计约 +61KB，仍远低于 4MB。音频 12 loops 复用不增；**主角形象自定义分层资产 18 张**（身体 8/发型 8/性别 2，16×16 PNG，约 +4KB，已计入精灵增量）。
+- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1649KB**（音频 1493KB + 精灵 2KB + 数据 14KB + 代码 140KB，阶段 1 sync 后 check:cocos 实测），裁剪引擎后主包可容纳。**魔塔版预估增量**：10 Boss 精灵（16×16 PNG，约 +2KB）+ tileset 29 图素（16×16 PNG，约 +3KB）+ floors.json 补齐 F9–F1（约 +13KB）+ 魔塔 view 代码（MapView/TowerManager/移动输入/形象面板，约 +35KB），合计约 +53KB，仍远低于 4MB。音频 12 loops 复用不增；**主角形象自定义分层资产 18 张**（身体 8/发型 8/性别 2，16×16 PNG，约 +4KB，已计入精灵增量）。魔塔 core 六文件 + hero/companions/equips/floors(F10) 已计入当前 1649KB。
 
 ## 1. 总体策略（已执行）
 

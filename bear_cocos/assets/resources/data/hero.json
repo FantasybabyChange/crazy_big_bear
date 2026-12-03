@@ -1,0 +1,26 @@
+{
+    "id": "hero",
+    "name": "super bear",
+    "base": { "hpMax": 300, "atk": 15, "def": 10, "qiMax": 10 },
+    "growth": {
+        "hpMax": 10,
+        "atk": 1,
+        "atkEvery": 2,
+        "def": 1,
+        "defEvery": 3,
+        "qiMax": 1,
+        "qiEvery": 4
+    },
+    "levelCap": 20,
+    "expBase": 20,
+    "expStep": 15,
+    "skill": {
+        "id": "heroStrike",
+        "name": "奋力一击",
+        "owner": "hero",
+        "kind": "damage",
+        "power": 8,
+        "qiCost": 3
+    },
+    "appearance": { "gender": "male", "fur": "gold", "hair": "flat" }
+}

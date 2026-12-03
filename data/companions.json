@@ -1,0 +1,62 @@
+[
+    {
+        "id": "chaos",
+        "name": "chaos",
+        "species": "brown",
+        "personality": "血厚敦实",
+        "passive": "brute",
+        "skill": {
+            "id": "chaosShield",
+            "name": "背锅护盾",
+            "owner": "chaos",
+            "kind": "shield",
+            "power": 60,
+            "qiCost": 4
+        }
+    },
+    {
+        "id": "mimi",
+        "name": "强熊",
+        "species": "panda",
+        "personality": "稳定老实",
+        "passive": "push",
+        "skill": {
+            "id": "mimiHeal",
+            "name": "下午茶回血",
+            "owner": "mimi",
+            "kind": "heal",
+            "power": 100,
+            "qiCost": 4
+        }
+    },
+    {
+        "id": "chuan",
+        "name": "川宝",
+        "species": "sun",
+        "personality": "机智变化多",
+        "passive": "detect",
+        "skill": {
+            "id": "chuanDamage",
+            "name": "需求三连",
+            "owner": "chuan",
+            "kind": "damage",
+            "power": 12,
+            "qiCost": 5
+        }
+    },
+    {
+        "id": "huanhuan",
+        "name": "幻幻",
+        "species": "sloth",
+        "personality": "沉迷做梦技术好",
+        "passive": "decode",
+        "skill": {
+            "id": "huanPierce",
+            "name": "精准甩锅",
+            "owner": "huanhuan",
+            "kind": "pierce",
+            "power": 10,
+            "qiCost": 3
+        }
+    }
+]
