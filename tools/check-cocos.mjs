@@ -392,5 +392,42 @@ const f10 = floorsData.find((f) => f.id === 10);
 check(!!f10 && f10.w === 31 && f10.h === 23, 'F10 enlarged to 31x23 (713 cells, camera-follow exploration)');
 check(!!f10 && f10.grid.length === 23 && f10.grid.every((r) => r.length === 31), 'F10 grid rows all 31 chars, 23 rows');
 
+console.log('8. F11 tutorial floor');
+check(/START_FLOOR = 11/.test(saveSrc), 'START_FLOOR moved to 11 (tutorial floor is the new entry point)');
+check(/export function defaultSave\(data: TowerGameData, startFloor: number = START_FLOOR\)/.test(saveSrc), 'defaultSave takes an optional startFloor so F10 fixtures stay addressable');
+check(/tutorial\?: boolean/.test(typesSrc2), 'FloorDef.tutorial declared');
+check(/export function exploreAll/.test(floorSrc), 'exploreAll exported (tutorial floor has no fog)');
+check(/function resetProgress\(next: TowerSaveData, data: TowerGameData\)/.test(towerSrc), 'resetProgress defined');
+check(/if \(from\.tutorial\) resetProgress\(next, data\)/.test(towerSrc), 'descend resets progress when leaving the tutorial floor (F10 budget math preserved)');
+check(/next\.companions = \[DEFAULT_COMPANION\]/.test(towerSrc) && /next\.floors = \{\}/.test(towerSrc), 'resetProgress clears companions/floors back to the opening state');
+check(!/next\.heroName|next\.appearance|next\.names|next\.muted/.test(towerSrc), 'resetProgress keeps identity fields (heroName/appearance/names/muted) untouched');
+check(/export function skipTutorial\(save: TowerSaveData, data: TowerGameData\): TowerSaveData \| null/.test(towerSrc), 'skipTutorial exported and nullable');
+check(/if \(f\.tutorial\) \{\s*exploreAll\(f, st\);/.test(towerSrc), 'exploreCurrent lights the whole tutorial floor');
+check(/if \(!floor\.tutorial && !bossDefeated\(floor, st\)\)/.test(towerSrc), 'stairsDown boss gate skipped on tutorial floors');
+
+check(/const spanX = Math\.min\(this\.gw, VIEW_W\)/.test(mvSrc) && /const spanY = Math\.min\(this\.gh, VIEW_H\)/.test(mvSrc), 'MapView centres maps smaller than the viewport (F11 minimap must not sit in the top-left corner)');
+check(/this\.ox = -\(this\.camX \+ \(spanX - 1\) \/ 2\) \* CELL/.test(mvSrc) && /this\.oy = \(this\.camY \+ \(spanY - 1\) \/ 2\) \* CELL/.test(mvSrc), 'camera offset uses the clamped span so large maps keep the original follow behaviour');
+
+check(/skipTutorial/.test(tm) && /private doSkipTutorial\(\)/.test(tm), 'TowerManager wires skipTutorial');
+check(/private skipBtn!: Btn/.test(tm) && /this\.skipBtn\.node\.active = !!floor\.tutorial/.test(tm), 'skip button only visible on tutorial floors');
+check(/if \(floor\.tutorial\) \{\s*this\.goalLb\.string/.test(tm), 'HUD goal text switches to the tutorial objective');
+check(/F11 教学层出生点/.test(tm) && /F11 教学层全图点亮/.test(tm), 'reset/death/help copy points at F11, not the stale F10');
+
+const solverSrc = readFileSync(join(ROOT, 'core/solver.ts'), 'utf8');
+check(/const stairsOpen = bossDefeated\(floor, st\) \|\| !!floor\.tutorial/.test(solverSrc), 'solver treats tutorial stairs as open (no boss to defeat)');
+check(/if \(!floor\.tutorial\) return \{ solved: false, moves, save, log, reason: 'stairsUnreachable' \}/.test(solverSrc), 'solver still hard-fails unreachable stairs on normal floors, falls through to pickups on tutorial');
+check(/s\.floor !== floor\.id \|\| \(s\.pos\.x === goal\.x && s\.pos\.y === goal\.y\)/.test(solverSrc), 'stairs goal accepts a floor change (stepping on stairs descends immediately when the lower floor exists)');
+check(/const combo = bestSkillCombo\(stats, en, owned\)/.test(solverSrc) && /fightEntity\(save, data, floor, bestMob, bestCombo\)/.test(solverSrc), 'solver mob branch uses skills, so skill-gated teaching enemies are reachable');
+
+const f11 = floorsData.find((f) => f.id === 11);
+check(!!f11 && f11.tutorial === true && f11.bossId === '', 'F11 present, flagged tutorial, no boss');
+check(!!f11 && f11.w === 21 && f11.h === 11, 'F11 is a 21x11 minimap (231 cells, fits inside the 26x15 viewport)');
+check(!!f11 && f11.grid.length === 11 && f11.grid.every((r) => r.length === 21), 'F11 grid rows all 21 chars, 11 rows');
+check(!!f11 && f11.biome === 'golden' && f11.start.x === 1 && f11.start.y === 1, 'F11 reuses the golden biome and starts at 1,1');
+const teach = f11 ? f11.entities.find((e) => e.id === 'e11a') : null;
+check(!!teach && teach.enemy.hp === 60 && teach.enemy.atk === 21 && teach.enemy.def === 13 && teach.enemy.exp === 0, 'teaching enemy 60/21/13 exp0: bare loss 319 (lethal), heroStrike loss 55 (forces skill use, grants no level)');
+check(!!teach && teach.pos.x === 5 && teach.pos.y === 4 && f11.grid[4][5] === '.', 'teaching enemy sits on the only passage between the two teaching bands');
+check(floorsData[0].id === 11 && floorsData.some((f) => f.id === 10), 'floors.json ordered F11 then F10');
+
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

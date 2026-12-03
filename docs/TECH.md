@@ -322,7 +322,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **发布（放置版体验版已发布）**：用户已装微信开发者工具、已用自己的 AppID 构建上传并设体验版（放置版温馨蜂蜜森林内容），发布线闭环。**魔塔版可玩前暂停微信上传**，线上体验版保持不动。下次构建须在构建面板 GUI 重填真实 AppID（profiles 现为占位符 wx6ac3f5090a6b99c5，audit:build 会 FAIL）。完整流程/隐私指引文案/朋友测试清单见 PORTING.md 阶段 7-8。
 - 之后：魔塔版体验版 → 正式上线 → Web/H5 → Steam → 移动端。
 
-## 10. 魔塔技术设计（第五轮转向 + 第六轮主角/同伴细化；阶段 1 core 与阶段 2 美术/视图第一、二轮已落地）
+## 10. 魔塔技术设计（第五轮转向 + 第六轮主角/同伴细化；阶段 1 core 与阶段 2 美术/视图第一、二轮 + F11 教学层已落地）
 
 玩法真源 DESIGN.md 第 4 节。本节是代码实施参考：数据模型、渲染、输入、布局、存档、测试、复用/废弃。**阶段 1 起 core 魔塔规则替换放置 battle/growth；§3-4 的放置战斗模型与 view 回放在魔塔版废弃。**
 
@@ -350,7 +350,8 @@ FloorDef {
   entities:Entity[],        // 怪/Boss/待营救同伴（怪按 id 记已击败；同伴按 save.companions 判已收集）
   links:Record<string,string[]>,   // 开关坐标 "x,y" → 联动门坐标 "x,y"[]
   equips:Record<string,string>,    // 装备格坐标 "x,y" → equipId（grid 的 E 字符本身不带 id）
-  bossId:string, storyPre?:string, storyPost?:string
+  bossId:string, storyPre?:string, storyPost?:string,
+  tutorial?:boolean         // 教学层标志（F11）：全图点亮无迷雾、楼梯不受 bossDefeated 封锁、下行时重置进度
 }
 FloorState { defeated:string[], picked:string[], opened:string[], broken:string[], revealed:string[], explored:string[], pushed:Record<string,{x,y}> }   // explored = 战争迷雾已点亮格 "x,y"，永久保留（第二轮新增）
 TowerSaveData {
@@ -374,7 +375,8 @@ TowerGameData { hero:HeroDef, companions:Record<id,CompanionDef>, equips:Record<
 - **canon 名不受 ≤8 字限制**：`displayName()` 对默认名直接返回 canon（`super bear` 10 字符），只有玩家自定义名走 `cleanName()`（trim + 截断 8）。
 - 道具编码进 grid 字符（picked 按坐标记）；怪/Boss/同伴在 entities。**装备格例外**：grid 只标 `E`，具体件号查 `FloorDef.equips["x,y"]`。
 - `FloorState` 去掉 `frozen`（绿绿静滞已删，传送带/泥沼改纯移动谜题）。`pushed` 键是重箱**原始**格坐标，值是当前格坐标；再次推动时更新同一条目，不留陈旧映射。
-- 存档键新 `crazy_big_bear_tower_v1`，SAVE_VERSION=3，**旧放置档 `crazy_big_bear_save_v1` 不动**（不同游戏，无迁移）。
+- 存档键新 `crazy_big_bear_tower_v1`，**SAVE_VERSION=4**（第二轮 v3→v4 加 explored），**旧放置档 `crazy_big_bear_save_v1` 不动**（不同游戏，无迁移）。
+- **`START_FLOOR = 11`**（F11 教学层为入口），`defaultSave(data, startFloor = START_FLOOR)` 带可选第二参 → 测试用 `atF10(data)` helper 直接取 F10 夹具，不必依赖楼层数组顺序。
 
 ### 10.2 图素字符 legend（grid）
 
@@ -397,7 +399,8 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 - 新工具 `tools/export-tiles.mjs`（`npm run tiles:cocos`）复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器（crc32/chunk/encodePNG）+ image meta 生成（保留既有 uuid）生成图素，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。字符画真源 `tools/art/tiles.mjs`（29 图素 + TILE_LEGEND），主角分层真源 `tools/art/hero.mjs`（18 层，`npm run hero:cocos`）。
 - 渲染为 Sprite 节点铺网格容器，**脏标记增量更新**（只重绘变化的格，避免每帧全量）。角色（熊/怪/Boss）用现有精灵管线，16×16 scale 3 与图素对齐。
 - **已落地 `view/MapView.ts`（第二轮重写）**：`CELL=48`、`VIEW_W=26`、`VIEW_H=15`；新增 **`world` 容器**，`tiles`/`entities`/`hero` 三层改为其子节点。`render(floor,st,save,data)` 先 `updateCamera(save.pos)`，再逐格算 **`vis = isExplored(st,x,y) && inView(x,y)`**，`key = vis ? 'tile:'+tileFile(...) : 'hidden'`，非 vis 一律 `node.active=false`（**战争迷雾与视口外格视觉相同，共用一个 key**）。`buildCells(w,h)` 仅楼层尺寸变化时重建，格子建在 world 局部坐标 `(x*CELL, -y*CELL)`（左上原点、y 向下为负）且初始 `active=false`；`this.node` 的 contentSize 设为**视口** 1248×720 而非全图。
-- **摄像机整格吸附（无 Mask 方案）**：`camX = clamp(pos.x - floor(VIEW_W/2), 0, gw-VIEW_W)`、`camY = clamp(pos.y - floor(VIEW_H/2), 0, gh-VIEW_H)`；`ox = -(camX + (VIEW_W-1)/2)*CELL`、`oy = (camY + (VIEW_H-1)/2)*CELL`；`world.setPosition(ox,oy,0)`。camX/camY 恒整数 → 整格吸附、像素锐利。26 为偶数 → 主角水平偏中心 +0.5 CELL（可接受）；15 为奇数 → 垂直精确居中。`cellAt(lx,ly)` = `round((lx-ox)/CELL), round((oy-ly)/CELL)`；`cellCenter(p)` = `{x: p.x*CELL+ox, y: -p.y*CELL+oy}`。
+- **摄像机整格吸附（无 Mask 方案）**：`camX = clamp(pos.x - floor(VIEW_W/2), 0, gw-VIEW_W)`、`camY = clamp(pos.y - floor(VIEW_H/2), 0, gh-VIEW_H)`；**`spanX = min(gw, VIEW_W)`、`spanY = min(gh, VIEW_H)`**，`ox = -(camX + (spanX-1)/2)*CELL`、`oy = (camY + (spanY-1)/2)*CELL`；`world.setPosition(ox,oy,0)`。camX/camY 恒整数 → 整格吸附、像素锐利。26 为偶数 → 主角水平偏中心 +0.5 CELL（可接受）；15 为奇数 → 垂直精确居中。`cellAt(lx,ly)` = `round((lx-ox)/CELL), round((oy-ly)/CELL)`；`cellCenter(p)` = `{x: p.x*CELL+ox, y: -p.y*CELL+oy}`。
+- **小于视口的地图必须居中（F11 教学层驱动）**：原公式用固定 `VIEW_W/VIEW_H` 算偏移，地图比视口小时 camX/camY 恒 0 → 整张图贴在左上角、右下大片黑边。改用 `spanX/spanY = min(gw|gh, VIEW_W|VIEW_H)` 后：`gw ≤ VIEW_W` 时 camX=0 且 spanX=gw → 水平居中；`gw > VIEW_W` 时 spanX=VIEW_W → 退化为原跟随公式，**大地图行为逐字不变**。F11 21×11 = 1008×528 在 1248×720 视口内四周留黑边居中。
 - **必须做视口剔除，不能只靠摄像机夹紧**：世界地图 31×23 > 视口 26×15，无 Mask 时视口外格子会溢出绘制到 HUD 上。剔除后摄像机移动只有边界格 key 变化，脏标记增量优化仍有效。实体层同样双重剔除（`isExplored` + camX/camY 范围）。
 - **实体节点池**：`entPool: Node[]` 复用节点 + `active` 开关，不用 `destroyAllChildren()`（Cocos 延迟到帧末销毁，每步重建会有一帧新旧共存 + 节点 churn）。
 - **字符→图素文件映射收敛在 `core/tile-art.ts`**（`TILE_FILES` 26 项 + `CONVEYOR_FILES` 4 向 + `tileFile(floor,st,x,y)`），MapView 与 check:cocos 第 6 组共用同一真源，避免两处硬编码漂移。放 core 而非 view 的理由：可被 vitest 直接单测（7 新增），且 gate 能解析校验。
@@ -440,6 +443,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 | pad | 220×220 | (-510,-230) | D-pad 4×72×72，箭头 26px，见 §10.4 |
 | skillRow | 500×60 | (390,-300) | 动态技能按钮 88×52，字号 13，见 §10.4 |
 | msgLb | w400 | (-60,-330) | 14px textDim wrap 左对齐，事件末 **3 行** |
+| skipBtn | 180×40 | (0,330) | 15px「跳过教学」，**仅 `floor.tutorial` 时 `node.active=true`**（F11 地图 1008×528 居中，顶部中央是空白黑边） |
 
 **HP/气力条实现 `mkBar(parent,w,h,x,y,fill)`**：底 `mkRect(w,h,x,y,T.ink)`；填充 `mkRect(w,h,x-w/2,y,fill)` 后设 `UITransform.anchorX=0`；`set(r)` 调 `setContentSize(clamp01(r)*w, h)` → 从左向右增长。文字 Label 后加 → 渲染在条之上。**无需 Graphics**。
 
@@ -451,7 +455,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 | showEquip | — | 3 槽（weapon/armor/trinket）+ 加成汇总 |
 | showInventory | — | 奶茶/大餐**手动使用按钮** + 补给/门禁卡展示 |
 | showCompanions | — | 被动 `PASSIVE_TEXT` + 主动技能 |
-| showHelp | — | 7 行说明（含迷雾规则） |
+| showHelp | — | **8 行**说明（含迷雾规则 + F11 教学层全图点亮/收获不带入 F10/可跳过 + Boss 门教学层除外） |
 | showCombatPreview | 360 | 怪属性 / 裸装结果 / 推荐技能 combo + 用技能后结果 / 进攻（仅相邻）/ 返回 |
 
 色值全复用 STYLE token，**无新色**。
@@ -474,13 +478,17 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 移动结算：**每「玩家主动一步」qi+1（上限 qiMax）**；被挡的一步不回复，**传送带/泥沼的强制滑行不回复**（避免滑行链刷气力）。撞怪结算顺序 = 扣 qiCost → 扣 loss → 记 defeated → gainExp（升级会补满气力）→ qi+1。
 
-### 10.7 测试（tests/tower.test.ts，75 魔塔 / 全库 116 全绿）
+### 10.7 测试（tests/tower.test.ts，86 魔塔 / 全库 127 全绿）
 
 已覆盖：战斗数学（普通 + 先攻/连击/吸血/坚固 + 三特殊叠加 + noDamage/vampStall/lethal）、技能四型修正与 qi/owner 拒绝、bestSkillCombo 最省费、气力随主动步恢复与上限、滑行不回复、移动/墙/边界、门禁卡消耗与缺卡阻挡、道具按坐标只拾一次、Boss 门与楼梯门、撞怪结算与升级、荆棘/陷阱（chaos 免疫、川宝揭示、只伤一次）、裂纹墙/幻象墙/密码门/重箱/开关/联动门的同伴进度门、推箱撞墙阻挡、推箱压开关开门、传送带链式滑行、泥沼冰面滑出、滑行遇墙停、同伴营救去重、装备格、致死机关 dead 标志、存档往返/损坏/版本/ hostile 字段守卫/cloneSave 深拷贝/canon 名与自定义名、**F10 31×23 与 legend 合法性**、**F10 求解器通关 + 跨次确定性**、楼梯跨层。
 
 **第二轮新增 7 测试（`describe('tower-fog')`）**：视野公式（lv1/5/10/20 × 川宝）、exploreAround 方形 + 边界裁剪、exploreCurrent 出生点、step 点亮邻域、descend 点亮新层、explored 存档往返 + cloneSave 深拷贝、corrupt explored 守卫。
 
 **第二轮测试抗布局变更改造**：删除 `TO_CARD` 常量；黄门/楼梯门/Boss战/技能/不可胜 5 个测试改为**直接设 `save.pos`**（不再依赖走位路径）；3 处 FloorState 夹具加 `explored`；版本断言 3→4；grid 断言 13×13→31×23；solveFloor 预算 4000→20000；solver 终点 pos {6,11}→{15,21}；tileFile stairs-down 抽查点同步。
+
+**F11 轮新增 11 测试（`describe('tower-tutorial')`）**：F11 存在 + tutorial/bossId''/21×11/行宽 + `START_FLOOR===11` + `defaultSave(DATA).floor===11` + F10 无 tutorial；exploreCurrent 点亮全图 231 格；exploreAll 幂等 + 边界裁剪；教学怪裸装 loss319 lethal / heroStrike loss55 qi3；bestSkillCombo 推荐 `['heroStrike']`；无技能撞怪被挡且 hp 不变 / 带技能 hp245 且 exp0 不升级；教学层楼梯不被 bossAlive 挡；下行重置进度但保留身份（heroName/appearance/names/muted/musicOn/sfxOn）；skipTutorial 等效下行且不改动原 save；非教学层 / 无下层时 skipTutorial 返回 null；**F11 求解器端到端通关并落在重置后的 F10**。
+
+**F11 轮测试夹具改造（`START_FLOOR` 10→11 的连带影响）**：`mkFloor()` 工厂默认 `id:10`，所有自定义 fixture 都是 F10 → 新增 **`const atF10 = (data = DATA) => defaultSave(data, 10)`**，约 20 处 `defaultSave(data)` 与 18 处 F10 相关的 `defaultSave(DATA)` 全部改走 helper；**楼层无关的 14 处 `defaultSave(DATA)` 保持不变**（progress/save/vision）。`FLOORS[0]` 原被当 F10 用了 5 处 → F11 前置后改为顶层常量 **`F10 = DATA.floors['10']` / `F11 = DATA.floors['11']`** 按 id 取，不再依赖数组顺序。`parseSave('{"version":2}').floor` 断言 10→11。
 
 旧放置 battle/growth/collection/sprites 32 测试与 music 9 测试**原样保留全绿**（放置 core 未动）。新美术（29 图素 + 18 主角层 + 13 精灵含 boss10）校验在 **check:cocos 第 6 组**：字符画 16×16/调色板覆盖、TILE_LEGEND 与 core/floor.ts 逐字符一致、fur/hair/gender id 与 core/tower-types.ts union 一致、60 PNG 实测 16×16、楼层 entity kind 有对应精灵、**`core/tile-art.ts` 的 TILE_FILES 覆盖全部 26 TileType + 4 传送带方向**。放 check:cocos 而非 vitest 因 tsconfig 无 allowJs，tests 引 .mjs 会破坏 typecheck。
 
@@ -495,7 +503,8 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **新增（阶段 2 美术已落地）**：tools/png-meta.mjs（共享 PNG 编码器 + image meta + 字符画校验 + 翻转/旋转）、tools/art/tiles.mjs（29 图素）、tools/art/hero.mjs（18 主角层）、tools/export-tiles.mjs、tools/export-hero.mjs、export-sprites 追加 `boss10`（F10 金牌主管）并改为写 PNG+meta。
 **新增（阶段 2 视图第一轮已落地）**：core/tile-art.ts（字符→图素文件单一真源）、view/MapView.ts（网格 + 实体节点池 + 主角分层）、view/MoveInput.ts（D-pad/滑动/键盘/点格）、game/TowerManager.ts（最小驱动：加载/存档/HUD/移动结算/事件播报/重开）；core/tower-save.ts 导出 `FUR_IDS`/`HAIR_IDS`/`GENDER_IDS`（原私有 FURS/HAIRS 改名，供加载 18 层用）；tools/cocos-check/cc.d.ts 补 KeyCode/EventKeyboard/Input.EventType.KEY_DOWN|KEY_UP/UITransform.convertToNodeSpaceAR 桩。
 **新增（阶段 2 视图第二轮已落地）**：core 迷雾层（`FloorState.explored` + `isExplored`/`exploreAround`/`exploreCurrent` + `visionRadius` + `VISION_BASE/PER_LEVELS/DETECT_BONUS`，存档 v3→v4）；F10 重做 31×23（`dist/gen-f10.mjs` 生成器，gitignored）；solver `seen` 改 `Record<string,boolean>` + maxNodes 600→3000；MapView 重写（world 容器 + 摄像机整格吸附 + 迷雾/视口双剔除）；TowerManager 重写（全屏覆盖 HUD + mkBar + 技能排 + 6 弹窗 + 战斗预览卡）；MoveInput `clickedThisFrame` 守卫；check-cocos 第 7 组 24 条新断言。
-**新增（阶段 2+ 待做）**：**F11 教学层**（小地图、无迷雾、`tutorial:true`、教 HP/气力/技能/目标、可跳过、`START_FLOOR=11`、需 `atF10()` 测试 helper）、「形象」面板（128 组合实时预览）、剧情 dialogue 接线（storyPre/storyPost）、Background 氛围方案、其余 9 Boss 精灵、F9–F1 数据、**陷阱/荆棘免疫漏洞处理**（chaos 常驻 brute 使全章陷阱无威胁，用户「先不管,后面设计」）。
+**新增（F11 教学层已落地）**：`FloorDef.tutorial?: boolean`；`core/floor.ts` 导出 **`exploreAll(floor,st)`**（全图 addOnce，教学层无迷雾）；`core/tower-save.ts` **`START_FLOOR` 10→11** + `defaultSave(data, startFloor = START_FLOOR)`；`core/tower.ts` 私有 **`resetProgress(next,data)`**（清 hp/qi/level/exp/supplies/cards/drinks/equipment/companions/floors/storySeen，**保留 heroName/appearance/names/muted/musicOn/sfxOn**）+ `descend` 里 `if (from.tutorial) resetProgress(...)` + `exploreCurrent` 教学层走 exploreAll + 导出 **`skipTutorial(save,data): TowerSaveData|null`** + stairsDown 门改 `if (!floor.tutorial && !bossDefeated(...))`；**`core/solver.ts` 三处改造**（见 §10.14）；`data/floors.json` 前置 F11（`dist/gen-f11.mjs` 生成器，gitignored）；MapView `spanX/spanY` 小地图居中；TowerManager `skipBtn` + `doSkipTutorial` + 教学目标文案 + 重开/死亡/说明文案 F10→F11；check-cocos **第 8 组 28 条新断言**。
+**新增（阶段 2+ 待做）**：「形象」面板（128 组合实时预览）、剧情 dialogue 接线（storyPre/storyPost）、Background 氛围方案、其余 9 Boss 精灵、F9–F1 数据、**陷阱/荆棘免疫漏洞处理**（chaos 常驻 brute 使全章陷阱无威胁，用户「先不管,后面设计」）。
 
 ### 10.9 红线继承
 
@@ -571,5 +580,58 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **有意偏离**：① 方形视野无视线遮挡（第一版简化，墙后也点亮）；② 视口剔除代替 Mask（无 Mask 时视口外格会溢出到 HUD，剔除后脏标记优化仍有效）；③ 迷雾与视口外共用 `'hidden'` key（视觉相同）；④ 26 为偶数 → 主角水平偏中心 +0.5 CELL（可接受，换取整格吸附像素锐利）；⑤ 存档 v4 不做 v3 迁移（魔塔档未发布，直接弃旧档）；⑥ F10 生成器放 dist（gitignored）而非 tools（一次性布局工具，真源是 floors.json + 测试）；⑦ **陷阱/荆棘免疫漏洞本轮不改**（chaos 开局即在队，brute 同时免疫荆棘和陷阱 → F10 放再多陷阱都伤不到玩家；已告知用户，用户答「先不管这些,后面设计」）；⑧ 楼梯下行 F9 数据缺失 → 只进入不切层（沿用阶段 1 偏离）。
 
-**下一轮（用户已确认范围）**：① **F11 教学层** —— 小地图、无迷雾、`FloorDef.tutorial?: boolean`（**`bossDefeated` 对空 bossId 恒 false 会永久封锁楼梯，step 里必须 `if (!floor.tutorial && !bossDefeated(...))`**）、教 HP/气力/技能/目标、跳过教学按钮、`START_FLOOR` 10→11（天然契合下行，但会破坏所有 `defaultSave(DATA)` 假设 F10 的测试 → 需加 `atF10()` helper）；② **形象面板 128 组合**（分层 18 张已就绪）+ 剧情 dialogue 接线；③ 再之后微信构建（GUI 重填真实 AppID）→ audit:build → DevTools → 真机；④ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证；⑤ 阶段 5 平衡精调。
+**下一轮（用户已确认范围）**：① **F11 教学层** —— 小地图、无迷雾、`FloorDef.tutorial?: boolean`（**`bossDefeated` 对空 bossId 恒 false 会永久封锁楼梯，step 里必须 `if (!floor.tutorial && !bossDefeated(...))`**）、教 HP/气力/技能/目标、跳过教学按钮、`START_FLOOR` 10→11（天然契合下行，但会破坏所有 `defaultSave(DATA)` 假设 F10 的测试 → 需加 `atF10()` helper）；② **形象面板 128 组合**（分层 18 张已就绪）+ 剧情 dialogue 接线；③ 再之后微信构建（GUI 重填真实 AppID）→ audit:build → DevTools → 真机；④ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证；⑤ 阶段 5 平衡精调。**① 已完成，见 §10.14。**
+
+### 10.14 F11 教学层落地记录（2026-12-03）
+
+**范围**：新增 F11 教学层（小地图、无迷雾、`tutorial:true`）+ `START_FLOOR` 10→11 + 跳过教学按钮 + 教学层收获不带入 F10。**形象面板与剧情接线仍留下一轮。**
+
+**用户拍板（question）**：教学层收获**不带入 F10** —— 下行或跳过时以全新档进 F10，只保留 `heroName/appearance/names/muted/musicOn/sfxOn`。理由：保住 F10 已双证的预算数学（裸装 loss368 不可胜 → 咖啡×2+护具 loss182 可胜）与求解器断言，避免教学层白送补给把正式首层难度削平。
+
+**F11 数据（21×11 = 231 格，biome golden，name「入职培训室」，start (1,1)，bossId ''，tutorial true，links/equips 空）**，生成器 `dist/gen-f11.mjs`（gitignored，同 F10 套路）：
+
+```
+#####################
+#...................#
+#...................#
+#...................#
+#####.###############
+#...................#
+#......h...l...y....#
+#...................#
+#################1###
+#..>.....a...d......#
+#####################
+```
+
+蛇形教学动线：band1(y1-3) 练移动与气力 → 下穿 **(5,4) 唯一通道**撞教学怪 → band2(y5-7) 右行拾 奶茶(7,6)/便当(11,6)/黄卡(15,6) → 黄门 **(17,8)** → band3(y9) 左行拾 咖啡(9,9)/护具(13,9) → 楼梯下 **(3,9)** → 重置进 F10。**F10 无 `<`（stairsUp）→ 下行落点回退 `tf.start=(1,1)`，且 F10 无法上行回 F11（单向）。**
+
+**教学怪数值（强制用技能，已单测锁死）**：`e11a` 考勤蝙蝠，复用现有 **bat 精灵（无需新美术）**，pos (5,4)，**hp60 / atk21 / def13 / special[] / exp0**。hero lv1 = hp300/atk15/def10/qi10：
+
+| 打法 | myDmg | turns | eDmg | loss | 结果 |
+|---|---|---|---|---|---|
+| 裸装 | 2 | 30 | 11 | **319** | ≥300 → `lethal` 不可胜 |
+| 奋力一击（damage8/qi3） | 10 | 6 | 11 | **55** | <300 → 可胜，hp 300→245 |
+
+`bestSkillCombo` 在 owned=[heroStrike(qi3), chaosShield(qi4)] 下推荐 **heroStrike**（chaosShield 也能赢：319−60=259，但费更高）→ 正好教「最省费」。**exp0 保证教学战不升级**，不污染 F10 的等级预算。**HP 教学靠这场强制掉 55 HP + 便当/奶茶回血**，不用机关演示掉血（chaos 常驻 brute 免疫荆棘+陷阱，见 §10.13 偏离⑦）。
+
+**core 改动（4 文件）**：`tower-types.ts` FloorDef 加 `tutorial?: boolean`；`floor.ts` 新增 `exploreAll`；`tower-save.ts` `START_FLOOR=11` + `defaultSave` 可选 `startFloor`；`tower.ts` 加 `resetProgress` / descend 重置 / exploreCurrent 教学分支 / `skipTutorial` / stairsDown 门放宽，import 补 `exploreAll` 与 `DEFAULT_COMPANION`（**tower-save 只 import floor，tower import tower-save，无循环依赖**）。`resetProgress` 清 `floors={}` 后由 descend 重建 `floors[targetId]=emptyFloorState()`，再 `exploreCurrent` 点亮新层出生点。`skipTutorial` 复用 descend，非教学层或 `f.id-1` 缺失返回 null。
+
+**solver 三处改造（本轮发现的阻塞，必须改否则 F11 判 stuck）**：
+
+1. **mob 分支原来传 `[]` 不用技能** → 教学怪裸装不可胜 → 唯一通道被永久堵死。改为对每只 mob 先 `bestSkillCombo(stats, en, owned)` 再 `resolveCombat`，`fightEntity(..., bestCombo)`。**裸装能赢时 bestSkillCombo 返回 `[]`，行为逐字不变**；F10 求解器路径不受影响（supply 分支先于 mob，Boss  defeated 后直接走楼梯，mobs 始终碰不到）。
+2. **楼梯分支原以 `bossDefeated(floor,st)` 为前置** → F11 bossId '' 恒 false，永远进不了楼梯分支。改 `const stairsOpen = bossDefeated(floor, st) || !!floor.tutorial`；且**教学层楼梯 BFS 失败时不硬返回 `stairsUnreachable`，而是 fall through 去拾补给/打怪**（非教学层保持原硬失败）。否则 round1 就会因「还没打卡/还没打怪」直接判死。
+3. **楼梯 BFS 目标原只判 `pos===goal`** → 踩上楼梯立即 descend，`pos` 变成下层出生点，目标永远不成立（F10 之所以能过是因为 F9 数据缺失、descend 失败、pos 留在原地）。改为 **`s.floor !== floor.id || (s.pos.x===goal.x && s.pos.y===goal.y)`**。
+
+**F11 求解器实际路径（已验证）**：stairs BFS 失败 → mob e11a 带 heroStrike（loss55）→ stairs 失败（无卡）→ 拾便当 → 拾黄卡 → stairs BFS 成功（过黄门、沿途拾护具/咖啡、踩 (3,9) 触发 descend）→ `save.floor=10 !== 11` → **solved**，落点 (1,1)、level1、hp300、supplies/cards 全 0。
+
+**视图改动**：MapView `updateCamera` 引入 `spanX/spanY` 居中（见 §10.3，**大地图行为不变**）；TowerManager 加 `skipBtn`（180×40 @(0,330)，`refresh` 里按 `floor.tutorial` 开关 active）、`doSkipTutorial`（null 时 toast「当前不在教学层」）、`renderHud` 教学目标分支、boot 教学提示、showHelp 补 1 行、**重开/死亡弹窗文案 F10→F11**。**cc.d.ts 桩无需补，无新建组件文件故无需 assets:cocos。**
+
+**gate 第 8 组（只增不减，28 条新断言）**：START_FLOOR=11 / defaultSave 可选参 / FloorDef.tutorial / exploreAll 导出 / resetProgress 定义+descend 调用+清 companions/floors+**反向断言不碰身份字段** / skipTutorial 签名 / exploreCurrent 教学分支 / stairsDown 门放宽 / MapView spanX/spanY 居中 / TowerManager skipTutorial 接线+skipBtn active+目标文案+F11 文案 / solver 三处改造 / F11 tutorial+bossId''+21×11+行宽+golden+start / 教学怪 60-21-13-exp0+位于唯一通道 / floors.json 顺序 F11→F10。
+
+**验证门全绿**：`npm test` **127 passed**（放置 32 + music 9 + 魔塔 **86**）1.82s／`npm run typecheck` 干净／`npm run sync:cocos` copied=**6**（floor/solver/tower-save/tower-types/tower/floors.json）metaCreated=0 orphanRemoved=0／`npm run check:cocos` **ALL CHECKS PASSED**（136 metas、11 目录、52 resource paths、60 PNG、assets **1694KB** = audio 1493 + png 7 + **data 16** + **code 178**）／`npm run build` **60.8kb 未变**（preview 冻结未动）。
+
+**有意偏离**：① 教学层收获不带入 F10（用户拍板，保预算数学）；② 教学怪 exp0（不升级，避免污染 F10 等级预算）；③ HP 教学靠强制技能战掉血而非机关（chaos brute 免疫漏洞未修）；④ 复用 bat 精灵不新增美术；⑤ F11 无 stairsUp → F10 单向不可回教学层；⑥ solver 三处改造属通用增强（未来 F9–F1 的技能门杂兵同样需要），非 F11 专用 hack；⑦ 小地图居中用 spanX/spanY 而非另建一套渲染路径（大地图公式退化等价）。
+
+**下一轮**：① **形象面板 128 组合**（分层 18 张已就绪）+ 剧情 dialogue 接线（storyPre/storyPost）；② 微信构建（**GUI 重填真实 AppID**，profile 仍是占位符 `wx6ac3f5090a6b99c5`）→ audit:build → DevTools → 真机；③ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证；④ 阶段 5 平衡精调（含陷阱免疫漏洞）。
 

@@ -23,6 +23,7 @@ import {
   conveyorDir,
   emptyFloorState,
   entityAt,
+  exploreAll,
   exploreAround,
   findTile,
   floorOf,
@@ -46,7 +47,7 @@ import {
   regenQi,
   visionRadius,
 } from './progress';
-import { cloneSave } from './tower-save';
+import { DEFAULT_COMPANION, cloneSave } from './tower-save';
 
 export const DIRS: Dir[] = ['up', 'down', 'left', 'right'];
 const MAX_TURNS = 10000;
@@ -295,6 +296,21 @@ function runSlide(
   }
 }
 
+function resetProgress(next: TowerSaveData, data: TowerGameData): void {
+  const b = data.hero.base;
+  next.hp = b.hpMax;
+  next.qi = b.qiMax;
+  next.level = 1;
+  next.exp = 0;
+  next.supplies = { coffee: 0, armor: 0, lunch: 0 };
+  next.cards = { yellow: 0, blue: 0, red: 0 };
+  next.drinks = { tea: 0, meal: 0 };
+  next.equipment = { weapon: null, armor: null, trinket: null };
+  next.companions = [DEFAULT_COMPANION];
+  next.floors = {};
+  next.storySeen = [];
+}
+
 function descend(
   next: TowerSaveData,
   data: TowerGameData,
@@ -306,6 +322,7 @@ function descend(
   if (!tf) return false;
   const arrive: TileType = targetId < from.id ? 'stairsUp' : 'stairsDown';
   const spots = findTile(tf, arrive);
+  if (from.tutorial) resetProgress(next, data);
   next.floor = targetId;
   next.pos = spots.length > 0 ? { x: spots[0].x, y: spots[0].y } : { x: tf.start.x, y: tf.start.y };
   if (!next.floors[String(targetId)]) next.floors[String(targetId)] = emptyFloorState();
@@ -319,7 +336,23 @@ export function exploreCurrent(save: TowerSaveData, data: TowerGameData): void {
   const key = String(f.id);
   const st = save.floors[key] ?? emptyFloorState();
   save.floors[key] = st;
+  if (f.tutorial) {
+    exploreAll(f, st);
+    return;
+  }
   exploreAround(f, st, save.pos, visionRadius(save, data));
+}
+
+export function skipTutorial(save: TowerSaveData, data: TowerGameData): TowerSaveData | null {
+  const f = floorOf(data, save.floor);
+  if (!f || !f.tutorial) return null;
+  const target = floorOf(data, f.id - 1);
+  if (!target) return null;
+  const next = cloneSave(save);
+  const events: TowerEvent[] = [];
+  if (!descend(next, data, f, target.id, events)) return null;
+  exploreCurrent(next, data);
+  return next;
 }
 
 export function step(
@@ -426,7 +459,7 @@ export function step(
     events.push({ type: 'push', from: target, to: { x: bx, y: by } });
     if (bt === 'plate') triggerPlate(floor, st, bx, by, events);
   } else if (tile === 'stairsDown') {
-    if (!bossDefeated(floor, st)) return fail({ reason: 'bossAlive' });
+    if (!floor.tutorial && !bossDefeated(floor, st)) return fail({ reason: 'bossAlive' });
     if (descend(next, data, floor, floor.id - 1, events)) {
       regenQi(next, data);
       exploreCurrent(next, data);

@@ -4,9 +4,9 @@ import companionsRaw from '../data/companions.json';
 import equipsRaw from '../data/equips.json';
 import floorsRaw from '../data/floors.json';
 import { buildTowerData } from '../core/loader';
-import { bestSkillCombo, exploreCurrent, previewCombat, resolveCombat, step } from '../core/tower';
+import { bestSkillCombo, exploreCurrent, previewCombat, resolveCombat, skipTutorial, step } from '../core/tower';
 import { solveFloor } from '../core/solver';
-import { tileAt, stateOf, findTile, bossDefeated, emptyFloorState, isExplored, exploreAround } from '../core/floor';
+import { tileAt, stateOf, findTile, bossDefeated, emptyFloorState, isExplored, exploreAround, exploreAll } from '../core/floor';
 import { CONVEYOR_FILES, TILE_FILES, tileFile } from '../core/tile-art';
 import {
   VISION_BASE,
@@ -22,6 +22,7 @@ import {
   visionRadius,
 } from '../core/progress';
 import {
+  START_FLOOR,
   TOWER_SAVE_VERSION,
   cleanName,
   cloneSave,
@@ -109,6 +110,10 @@ function walk(save: TowerSaveData, data: TowerGameData, dirs: Dir[]): TowerSaveD
   }
   return s;
 }
+
+const atF10 = (data: TowerGameData = DATA): TowerSaveData => defaultSave(data, 10);
+const F10 = DATA.floors['10'];
+const F11 = DATA.floors['11'];
 
 const BOSS10 = enemy(120, 26, 10, [], 30);
 
@@ -333,15 +338,15 @@ describe('tower-progress', () => {
 });
 
 describe('tower-move', () => {
-  it('starts on F10 with chaos collected', () => {
-    const save = defaultSave(DATA);
+  it('F10 start position and chaos collected', () => {
+    const save = atF10();
     expect(save.floor).toBe(10);
     expect(save.pos).toEqual({ x: 1, y: 1 });
     expect(save.companions).toEqual(['chaos']);
   });
 
   it('walls block without consuming qi', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     const r = step(save, DATA, 'up');
     expect(r.moved).toBe(false);
     expect(r.block?.reason).toBe('wall');
@@ -350,7 +355,7 @@ describe('tower-move', () => {
   });
 
   it('each successful step regenerates one qi up to qiMax', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.qi = 0;
     const a = step(save, DATA, 'down');
     expect(a.save.qi).toBe(1);
@@ -367,15 +372,15 @@ describe('tower-move', () => {
   });
 
   it('coffee pickup is recorded once per coordinate', () => {
-    const save = walk(defaultSave(DATA), DATA, ['right', 'down']);
+    const save = walk(atF10(), DATA, ['right', 'down']);
     expect(stateOf(save, 10).picked.indexOf('2,2')).toBeGreaterThanOrEqual(0);
     const back = walk(save, DATA, ['up', 'down']);
     expect(back.supplies.coffee).toBe(1);
-    expect(tileAt(FLOORS[0], stateOf(back, 10), 2, 2)).toBe('floor');
+    expect(tileAt(F10, stateOf(back, 10), 2, 2)).toBe('floor');
   });
 
   it('yellow door needs and consumes a card', () => {
-    const atDoor = defaultSave(DATA);
+    const atDoor = atF10();
     atDoor.pos = { x: 15, y: 10 };
     atDoor.cards.yellow = 1;
     const noCard = cloneSave(atDoor);
@@ -385,11 +390,11 @@ describe('tower-move', () => {
     expect(opened.moved).toBe(true);
     expect(opened.save.cards.yellow).toBe(0);
     expect(opened.save.pos).toEqual({ x: 15, y: 11 });
-    expect(tileAt(FLOORS[0], stateOf(opened.save, 10), 15, 11)).toBe('floor');
+    expect(tileAt(F10, stateOf(opened.save, 10), 15, 11)).toBe('floor');
   });
 
   it('stairs down are gated by the floor boss', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.pos = { x: 15, y: 18 };
     expect(step(save, DATA, 'down').block?.reason).toBe('combat');
     save.pos = { x: 15, y: 20 };
@@ -397,7 +402,7 @@ describe('tower-move', () => {
   });
 
   it('boss fight deducts hp, grants exp and levels up', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.pos = { x: 15, y: 18 };
     save.supplies = { coffee: 2, armor: 1, lunch: 0 };
     const r = step(save, DATA, 'down');
@@ -405,13 +410,13 @@ describe('tower-move', () => {
     expect(r.save.hp).toBe(128);
     expect(r.save.level).toBe(2);
     expect(r.save.exp).toBe(10);
-    expect(bossDefeated(FLOORS[0], stateOf(r.save, 10))).toBe(true);
+    expect(bossDefeated(F10, stateOf(r.save, 10))).toBe(true);
     expect(r.events.filter((e) => e.type === 'combat')).toHaveLength(1);
     expect(r.events.filter((e) => e.type === 'levelup')).toHaveLength(1);
   });
 
   it('skill cast on bump spends qi then regenerates one', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.pos = { x: 14, y: 4 };
     save.qi = 10;
     const r = step(save, DATA, 'down', [HERO.skill]);
@@ -422,17 +427,17 @@ describe('tower-move', () => {
   });
 
   it('unwinnable boss blocks the move and keeps state', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.pos = { x: 15, y: 18 };
     const r = step(save, DATA, 'down');
     expect(r.moved).toBe(false);
     expect(r.save.hp).toBe(300);
     expect(r.save.pos).toEqual({ x: 15, y: 18 });
-    expect(bossDefeated(FLOORS[0], stateOf(r.save, 10))).toBe(false);
+    expect(bossDefeated(F10, stateOf(r.save, 10))).toBe(false);
   });
 
   it('previewCombat matches the settled result', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     save.supplies = { coffee: 2, armor: 1, lunch: 0 };
     const p = previewCombat(save, DATA, BOSS10);
     expect(p.loss).toBe(182);
@@ -445,44 +450,44 @@ describe('tower-mechanism', () => {
 
   it('thorn hurts without chaos and is immune with chaos', () => {
     const data = mkData([corridor('^')]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     expect(walk(lone, data, ['right', 'right']).hp).toBe(290);
-    expect(walk(defaultSave(data), data, ['right', 'right']).hp).toBe(300);
+    expect(walk(atF10(data), data, ['right', 'right']).hp).toBe(300);
   });
 
   it('trap hurts once, chaos immunes, chuan reveals safely', () => {
     const data = mkData([corridor('X')]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     const hurt = walk(lone, data, ['right', 'right']);
     expect(hurt.hp).toBe(280);
     expect(stateOf(hurt, 10).revealed.indexOf('3,1')).toBeGreaterThanOrEqual(0);
     expect(walk(hurt, data, ['left', 'right']).hp).toBe(280);
-    const chuan = defaultSave(data);
+    const chuan = atF10(data);
     chuan.companions = ['chuan'];
     expect(walk(chuan, data, ['right', 'right']).hp).toBe(300);
-    expect(walk(defaultSave(data), data, ['right', 'right']).hp).toBe(300);
+    expect(walk(atF10(data), data, ['right', 'right']).hp).toBe(300);
   });
 
   it('crack wall needs chaos brute', () => {
     const data = mkData([corridor('C')]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     const r = step(walk(lone, data, ['right']), data, 'right');
     expect(r.block?.reason).toBe('needCompanion');
     expect(r.block?.need).toBe('chaos');
-    const ok = walk(defaultSave(data), data, ['right', 'right']);
+    const ok = walk(atF10(data), data, ['right', 'right']);
     expect(ok.pos).toEqual({ x: 3, y: 1 });
     expect(stateOf(ok, 10).broken.indexOf('3,1')).toBeGreaterThanOrEqual(0);
   });
 
   it('illusion wall needs chuan detect', () => {
     const data = mkData([corridor('I')]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     expect(step(walk(lone, data, ['right']), data, 'right').block?.need).toBe('chuan');
-    const chuan = defaultSave(data);
+    const chuan = atF10(data);
     chuan.companions = ['chuan'];
     const ok = walk(chuan, data, ['right', 'right']);
     expect(ok.pos).toEqual({ x: 3, y: 1 });
@@ -491,10 +496,10 @@ describe('tower-mechanism', () => {
 
   it('tech door needs huanhuan decode and no card', () => {
     const data = mkData([corridor('T')]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     expect(step(walk(lone, data, ['right']), data, 'right').block?.need).toBe('huanhuan');
-    const huan = defaultSave(data);
+    const huan = atF10(data);
     huan.companions = ['huanhuan'];
     const ok = walk(huan, data, ['right', 'right']);
     expect(ok.pos).toEqual({ x: 3, y: 1 });
@@ -503,7 +508,7 @@ describe('tower-mechanism', () => {
 
   it('closed gate blocks and opened gate passes', () => {
     const data = mkData([corridor('G')]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     expect(step(walk(save, data, ['right']), data, 'right').block?.reason).toBe('gate');
     const opened = cloneSave(save);
     opened.floors['10'] = { defeated: [], picked: [], opened: ['3,1'], broken: [], revealed: [], explored: [], pushed: {} };
@@ -516,10 +521,10 @@ describe('tower-mechanism', () => {
       { links: { '4,2': ['6,2'] } },
     );
     const data = mkData([floor]);
-    const lone = defaultSave(data);
+    const lone = atF10(data);
     lone.companions = [];
     expect(step(walk(lone, data, ['down']), data, 'right').block?.need).toBe('mimi');
-    const mimi = defaultSave(data);
+    const mimi = atF10(data);
     mimi.companions = ['mimi'];
     const pushed = walk(mimi, data, ['down', 'right', 'right']);
     expect(pushed.pos).toEqual({ x: 3, y: 2 });
@@ -535,21 +540,21 @@ describe('tower-mechanism', () => {
   it('hero stepping on a plate also opens linked gates', () => {
     const floor = mkFloor(['#######', '#..O.G#', '#######'], { links: { '3,1': ['5,1'] } });
     const data = mkData([floor]);
-    const save = walk(defaultSave(data), data, ['right', 'right']);
+    const save = walk(atF10(data), data, ['right', 'right']);
     expect(save.pos).toEqual({ x: 3, y: 1 });
     expect(stateOf(save, 10).opened.indexOf('5,1')).toBeGreaterThanOrEqual(0);
   });
 
   it('push into a wall is blocked', () => {
     const data = mkData([mkFloor(['#######', '#...P##', '#######'])]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     save.companions = ['mimi'];
     expect(step(walk(save, data, ['right', 'right']), data, 'right').block?.reason).toBe('pushBlocked');
   });
 
   it('conveyor chains along its arrows and slides do not regen qi', () => {
     const data = mkData([mkFloor(['#########', '#.......#', '#..RRR..#', '#.......#', '#########'])]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     save.qi = 0;
     const r = step(walk(save, data, ['down', 'right']), data, 'right');
     expect(r.save.pos).toEqual({ x: 6, y: 2 });
@@ -559,14 +564,14 @@ describe('tower-mechanism', () => {
 
   it('swamp slides out along the entry direction', () => {
     const data = mkData([mkFloor(['#######', '#.....#', '#..~..#', '#..~..#', '#.....#', '#######'])]);
-    const r = step(walk(defaultSave(data), data, ['right', 'right']), data, 'down');
+    const r = step(walk(atF10(data), data, ['right', 'right']), data, 'down');
     expect(r.save.pos).toEqual({ x: 3, y: 4 });
     expect(r.events.filter((e) => e.type === 'slide')).toHaveLength(2);
   });
 
   it('slide stops before walls', () => {
     const data = mkData([mkFloor(['#######', '#.....#', '#..~..#', '#..#..#', '#######'])]);
-    const r = step(walk(defaultSave(data), data, ['right', 'right']), data, 'down');
+    const r = step(walk(atF10(data), data, ['right', 'right']), data, 'down');
     expect(r.save.pos).toEqual({ x: 3, y: 2 });
   });
 
@@ -575,7 +580,7 @@ describe('tower-mechanism', () => {
       entities: [{ id: 'c1', kind: 'companion', pos: { x: 3, y: 1 }, companionId: 'mimi' }],
     });
     const data = mkData([floor]);
-    const r = step(walk(defaultSave(data), data, ['right']), data, 'right');
+    const r = step(walk(atF10(data), data, ['right']), data, 'right');
     expect(r.save.companions.indexOf('mimi')).toBeGreaterThanOrEqual(0);
     expect(hasPassive(r.save, data, 'push')).toBe(true);
     expect(r.events.filter((e) => e.type === 'rescue')).toHaveLength(1);
@@ -586,14 +591,14 @@ describe('tower-mechanism', () => {
   it('equipment tile equips from the floor map', () => {
     const floor = mkFloor(['#######', '#..E..#', '#######'], { equips: { '3,1': 'keyboard' } });
     const data = mkData([floor]);
-    const save = walk(defaultSave(data), data, ['right', 'right']);
+    const save = walk(atF10(data), data, ['right', 'right']);
     expect(save.equipment.weapon).toBe('keyboard');
     expect(computeStats(save, data).atk).toBe(23);
   });
 
   it('lethal hazard sets dead and clamps hp', () => {
     const data = mkData([corridor('^')]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     save.companions = [];
     save.hp = 5;
     const r = step(walk(save, data, ['right']), data, 'right');
@@ -633,7 +638,7 @@ describe('tower-save', () => {
   it('corrupt or foreign saves fall back to default', () => {
     expect(parseSave(null, DATA)).toEqual(defaultSave(DATA));
     expect(parseSave('{oops', DATA).version).toBe(4);
-    expect(parseSave('{"version":2}', DATA).floor).toBe(10);
+    expect(parseSave('{"version":2}', DATA).floor).toBe(11);
     expect(parseSave('[]', DATA).hp).toBe(300);
   });
 
@@ -703,7 +708,7 @@ describe('tower-fog', () => {
   });
 
   it('exploreCurrent lights the spawn on boot', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     expect(stateOf(save, 10).explored).toHaveLength(0);
     exploreCurrent(save, DATA);
     expect(isExplored(stateOf(save, 10), 1, 1)).toBe(true);
@@ -711,7 +716,7 @@ describe('tower-fog', () => {
   });
 
   it('a successful step lights the destination neighbourhood', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     exploreCurrent(save, DATA);
     const r = step(save, DATA, 'down');
     expect(r.moved).toBe(true);
@@ -723,7 +728,7 @@ describe('tower-fog', () => {
     const lower = mkFloor(['#######', '#..<..#', '#.....#', '#######'], { id: 9 });
     const upper = mkFloor(['#######', '#..>..#', '#.....#', '#######'], { id: 10 });
     const data = mkData([upper, lower]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     save.floors['10'] = { defeated: ['b'], picked: [], opened: [], broken: [], revealed: [], explored: [], pushed: {} };
     save.pos = { x: 2, y: 1 };
     const r = step(save, data, 'right');
@@ -732,7 +737,7 @@ describe('tower-fog', () => {
   });
 
   it('explored survives save roundtrip and cloneSave is deep', () => {
-    const save = defaultSave(DATA);
+    const save = atF10();
     exploreCurrent(save, DATA);
     const parsed = parseSave(JSON.stringify(save), DATA);
     expect(parsed.floors['10'].explored).toEqual(save.floors['10'].explored);
@@ -747,9 +752,173 @@ describe('tower-fog', () => {
   });
 });
 
+describe('tower-tutorial', () => {
+  const TEACH = F11.entities[0].enemy as EnemyInst;
+
+  it('F11 is the tutorial floor and the new start', () => {
+    expect(START_FLOOR).toBe(11);
+    expect(F11.tutorial).toBe(true);
+    expect(F11.bossId).toBe('');
+    expect(F11.w).toBe(21);
+    expect(F11.h).toBe(11);
+    expect(F11.grid).toHaveLength(11);
+    for (const row of F11.grid) expect(row).toHaveLength(21);
+    expect(defaultSave(DATA).floor).toBe(11);
+    expect(defaultSave(DATA).pos).toEqual({ x: 1, y: 1 });
+    expect(F10.tutorial).toBe(undefined);
+  });
+
+  it('exploreCurrent lights the whole tutorial floor', () => {
+    const save = defaultSave(DATA);
+    exploreCurrent(save, DATA);
+    const st = stateOf(save, 11);
+    expect(st.explored).toHaveLength(231);
+    expect(isExplored(st, 20, 10)).toBe(true);
+    expect(isExplored(st, 3, 9)).toBe(true);
+  });
+
+  it('exploreAll is idempotent and stays in bounds', () => {
+    const st = emptyFloorState();
+    exploreAll(F11, st);
+    exploreAll(F11, st);
+    expect(st.explored).toHaveLength(231);
+    expect(st.explored.indexOf('-1,0')).toBe(-1);
+    expect(st.explored.indexOf('21,0')).toBe(-1);
+    expect(st.explored.indexOf('0,11')).toBe(-1);
+  });
+
+  it('the teaching enemy is unwinnable bare but winnable with the hero skill', () => {
+    const s = computeStats(defaultSave(DATA), DATA);
+    const bare = resolveCombat(s, TEACH);
+    expect(bare.myDmg).toBe(2);
+    expect(bare.turns).toBe(30);
+    expect(bare.loss).toBe(319);
+    expect(bare.canWin).toBe(false);
+    expect(bare.block).toBe('lethal');
+    const skilled = resolveCombat(s, TEACH, [HERO.skill], [HERO.skill]);
+    expect(skilled.myDmg).toBe(10);
+    expect(skilled.turns).toBe(6);
+    expect(skilled.loss).toBe(55);
+    expect(skilled.qiCost).toBe(3);
+    expect(skilled.canWin).toBe(true);
+  });
+
+  it('bestSkillCombo recommends the cheapest hero skill on F11', () => {
+    const save = defaultSave(DATA);
+    const combo = bestSkillCombo(computeStats(save, DATA), TEACH, availableSkills(save, DATA));
+    expect(combo.map((s) => s.id)).toEqual(['heroStrike']);
+  });
+
+  it('bumping the teaching enemy without a skill is blocked', () => {
+    const save = defaultSave(DATA);
+    save.pos = { x: 5, y: 3 };
+    const r = step(save, DATA, 'down');
+    expect(r.moved).toBe(false);
+    expect(r.block?.reason).toBe('combat');
+    expect(r.save.hp).toBe(300);
+    const ok = step(save, DATA, 'down', [HERO.skill]);
+    expect(ok.moved).toBe(true);
+    expect(ok.save.hp).toBe(245);
+    expect(ok.save.pos).toEqual({ x: 5, y: 4 });
+    expect(ok.save.level).toBe(1);
+    expect(ok.save.exp).toBe(0);
+  });
+
+  it('tutorial stairs are not gated by a boss', () => {
+    const save = defaultSave(DATA);
+    save.pos = { x: 4, y: 9 };
+    const r = step(save, DATA, 'left');
+    expect(r.block).toBe(null);
+    expect(r.save.floor).toBe(10);
+    expect(r.save.pos).toEqual({ x: 1, y: 1 });
+  });
+
+  it('descending from the tutorial resets progress but keeps identity', () => {
+    const save = defaultSave(DATA);
+    save.heroName = '打工熊';
+    save.appearance = { gender: 'female', fur: 'polar', hair: 'bun' };
+    save.names.mimi = '老强';
+    save.muted = true;
+    save.musicOn = false;
+    save.sfxOn = false;
+    save.level = 3;
+    save.exp = 12;
+    save.hp = 120;
+    save.supplies = { coffee: 2, armor: 1, lunch: 1 };
+    save.cards = { yellow: 1, blue: 1, red: 1 };
+    save.drinks = { tea: 2, meal: 1 };
+    save.companions.push('mimi');
+    equipItem(save, DATA, 'keyboard');
+    save.storySeen.push('intro');
+    save.floors['11'] = {
+      defeated: ['e11a'],
+      picked: ['7,6'],
+      opened: ['17,8'],
+      broken: [],
+      revealed: [],
+      explored: ['1,1'],
+      pushed: {},
+    };
+    save.pos = { x: 4, y: 9 };
+    const s = step(save, DATA, 'left').save;
+    expect(s.floor).toBe(10);
+    expect(s.level).toBe(1);
+    expect(s.exp).toBe(0);
+    expect(s.hp).toBe(300);
+    expect(s.qi).toBe(10);
+    expect(s.supplies).toEqual({ coffee: 0, armor: 0, lunch: 0 });
+    expect(s.cards).toEqual({ yellow: 0, blue: 0, red: 0 });
+    expect(s.drinks).toEqual({ tea: 0, meal: 0 });
+    expect(s.equipment).toEqual({ weapon: null, armor: null, trinket: null });
+    expect(s.companions).toEqual(['chaos']);
+    expect(s.storySeen).toEqual([]);
+    expect(s.floors['11']).toBe(undefined);
+    expect(s.heroName).toBe('打工熊');
+    expect(s.appearance).toEqual({ gender: 'female', fur: 'polar', hair: 'bun' });
+    expect(s.names.mimi).toBe('老强');
+    expect(s.muted).toBe(true);
+    expect(s.musicOn).toBe(false);
+    expect(s.sfxOn).toBe(false);
+  });
+
+  it('skipTutorial jumps straight to F10 with a fresh save', () => {
+    const save = defaultSave(DATA);
+    save.supplies.coffee = 3;
+    save.level = 5;
+    const next = skipTutorial(save, DATA);
+    expect(next).not.toBe(null);
+    expect(next!.floor).toBe(10);
+    expect(next!.pos).toEqual({ x: 1, y: 1 });
+    expect(next!.level).toBe(1);
+    expect(next!.supplies.coffee).toBe(0);
+    expect(isExplored(stateOf(next!, 10), 1, 1)).toBe(true);
+    expect(save.level).toBe(5);
+    expect(save.floor).toBe(11);
+  });
+
+  it('skipTutorial returns null off the tutorial floor or without a lower floor', () => {
+    expect(skipTutorial(atF10(), DATA)).toBe(null);
+    const solo = mkData([mkFloor(['#####', '#.>.#', '#####'], { id: 11, tutorial: true, bossId: '' })]);
+    expect(skipTutorial(defaultSave(solo), solo)).toBe(null);
+  });
+
+  it('F11 is solvable end to end and lands on a reset F10', () => {
+    const r = solveFloor(DATA, defaultSave(DATA), 11, 20000);
+    expect(r.reason).toBe(null);
+    expect(r.solved).toBe(true);
+    expect(r.save.floor).toBe(10);
+    expect(r.save.pos).toEqual({ x: 1, y: 1 });
+    expect(r.save.level).toBe(1);
+    expect(r.save.hp).toBe(300);
+    expect(r.save.supplies).toEqual({ coffee: 0, armor: 0, lunch: 0 });
+    expect(r.save.cards).toEqual({ yellow: 0, blue: 0, red: 0 });
+    expect(r.log.join('|')).toContain('mob e11a loss=55');
+  });
+});
+
 describe('tower-solver', () => {
   it('F10 grid is 31x23 and uses only known legend chars', () => {
-    const f = FLOORS[0];
+    const f = F10;
     expect(f.grid).toHaveLength(23);
     const legal = '#.><123TICGOP^X~UDLRhHadlybrE';
     for (const row of f.grid) {
@@ -759,7 +928,7 @@ describe('tower-solver', () => {
   });
 
   it('F10 boss is unwinnable fresh but the floor is solvable', () => {
-    const fresh = defaultSave(DATA);
+    const fresh = atF10();
     expect(previewCombat(fresh, DATA, BOSS10).canWin).toBe(false);
     const r = solveFloor(DATA, fresh, 10, 20000);
     expect(r.reason).toBe(null);
@@ -769,20 +938,20 @@ describe('tower-solver', () => {
     expect(r.save.cards.yellow).toBe(0);
     expect(r.save.hp).toBeGreaterThan(0);
     expect(r.save.pos).toEqual({ x: 15, y: 21 });
-    expect(bossDefeated(FLOORS[0], stateOf(r.save, 10))).toBe(true);
+    expect(bossDefeated(F10, stateOf(r.save, 10))).toBe(true);
     expect(r.log.join('|')).toContain('boss loss=');
   });
 
   it('solver is deterministic across runs', () => {
-    const a = solveFloor(DATA, defaultSave(DATA), 10, 20000);
-    const b = solveFloor(DATA, defaultSave(DATA), 10, 20000);
+    const a = solveFloor(DATA, atF10(), 10, 20000);
+    const b = solveFloor(DATA, atF10(), 10, 20000);
     expect(a.moves).toBe(b.moves);
     expect(a.log).toEqual(b.log);
     expect(a.save).toEqual(b.save);
   });
 
   it('hero default skill alone clears the F10 boss from a fresh save', () => {
-    const r = previewCombat(defaultSave(DATA), DATA, BOSS10, [HERO.skill]);
+    const r = previewCombat(atF10(), DATA, BOSS10, [HERO.skill]);
     expect(r.canWin).toBe(true);
     expect(r.loss).toBe(144);
     expect(r.qiCost).toBe(3);
@@ -792,7 +961,7 @@ describe('tower-solver', () => {
     const lower = mkFloor(['#######', '#..<..#', '#.....#', '#######'], { id: 9 });
     const upper = mkFloor(['#######', '#..>..#', '#.....#', '#######'], { id: 10 });
     const data = mkData([upper, lower]);
-    const save = defaultSave(data);
+    const save = atF10(data);
     save.floors['10'] = { defeated: ['b'], picked: [], opened: [], broken: [], revealed: [], explored: [], pushed: {} };
     save.pos = { x: 2, y: 1 };
     const r = step(save, data, 'right');
@@ -878,7 +1047,7 @@ describe('tile-art visual mapping', () => {
 
   it('every F10 cell resolves to a known art file', () => {
     const f = DATA.floors['10'];
-    const st = stateOf(defaultSave(DATA), 10);
+    const st = stateOf(atF10(), 10);
     for (let y = 0; y < f.h; y++) {
       for (let x = 0; x < f.w; x++) {
         expect(ART_FILES).toContain(tileFile(f, st, x, y));

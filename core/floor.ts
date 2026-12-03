@@ -85,6 +85,12 @@ export function exploreAround(floor: FloorDef, st: FloorState, pos: Pos, radius:
   }
 }
 
+export function exploreAll(floor: FloorDef, st: FloorState): void {
+  for (let y = 0; y < floor.h; y++) {
+    for (let x = 0; x < floor.w; x++) addOnce(st.explored, xyKey(x, y));
+  }
+}
+
 export function stateOf(save: TowerSaveData, floorId: number): FloorState {
   const st = save.floors[String(floorId)];
   return st ?? emptyFloorState();

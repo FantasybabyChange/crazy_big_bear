@@ -94,8 +94,10 @@ export class MapView extends Component {
     const maxY = Math.max(0, this.gh - VIEW_H);
     this.camX = Math.min(maxX, Math.max(0, pos.x - Math.floor(VIEW_W / 2)));
     this.camY = Math.min(maxY, Math.max(0, pos.y - Math.floor(VIEW_H / 2)));
-    this.ox = -(this.camX + (VIEW_W - 1) / 2) * CELL;
-    this.oy = (this.camY + (VIEW_H - 1) / 2) * CELL;
+    const spanX = Math.min(this.gw, VIEW_W);
+    const spanY = Math.min(this.gh, VIEW_H);
+    this.ox = -(this.camX + (spanX - 1) / 2) * CELL;
+    this.oy = (this.camY + (spanY - 1) / 2) * CELL;
     this.world.setPosition(this.ox, this.oy, 0);
   }
 

@@ -13,7 +13,7 @@ import { cloneFloorState } from './floor';
 export const TOWER_SAVE_KEY = 'crazy_big_bear_tower_v1';
 export const TOWER_SAVE_VERSION = 4;
 export const DEFAULT_COMPANION: CompanionId = 'chaos';
-export const START_FLOOR = 10;
+export const START_FLOOR = 11;
 export const NAME_MAX = 8;
 
 export const FUR_IDS: FurId[] = ['brown', 'black', 'polar', 'panda', 'sun', 'sloth', 'spectacled', 'gold'];
@@ -21,12 +21,12 @@ export const HAIR_IDS: HairId[] = ['flat', 'ahoge', 'spike', 'part', 'long', 'bu
 export const GENDER_IDS: Gender[] = ['male', 'female'];
 const COMPANIONS: CompanionId[] = ['chaos', 'mimi', 'chuan', 'huanhuan'];
 
-export function defaultSave(data: TowerGameData): TowerSaveData {
-  const floor = data.floors[String(START_FLOOR)];
+export function defaultSave(data: TowerGameData, startFloor: number = START_FLOOR): TowerSaveData {
+  const floor = data.floors[String(startFloor)];
   const b = data.hero.base;
   return {
     version: TOWER_SAVE_VERSION,
-    floor: START_FLOOR,
+    floor: startFloor,
     pos: floor ? { x: floor.start.x, y: floor.start.y } : { x: 1, y: 1 },
     hp: b.hpMax,
     qi: b.qiMax,

@@ -20,7 +20,7 @@ import {
 import { bossDefeated, entityAt, floorOf, stateOf } from '../../core/floor';
 import { buildTowerData } from '../../core/loader';
 import { EQUIP_SLOTS, availableSkills, computeStats, useDrink } from '../../core/progress';
-import { bestSkillCombo, exploreCurrent, previewCombat, step } from '../../core/tower';
+import { bestSkillCombo, exploreCurrent, previewCombat, skipTutorial, step } from '../../core/tower';
 import {
   FUR_IDS,
   GENDER_IDS,
@@ -100,6 +100,7 @@ export class TowerManager extends Component {
   private hpBar!: Bar;
   private qiBar!: Bar;
   private menuBtn!: Btn;
+  private skipBtn!: Btn;
   private skillRow!: Node;
   private skillBtns: { btn: Btn; skill: TowerSkillDef }[] = [];
   private skillKey = '';
@@ -165,6 +166,10 @@ export class TowerManager extends Component {
     this.cardLb = mkLabel(hudR, '', 14, T.textDim, 0, 6, { w: 280, align: LEFT });
     this.menuBtn = mkButton(hudR, '菜单', 120, 36, 0, -26, { size: 15 });
     onBtn(this.menuBtn, () => this.showMenu());
+
+    this.skipBtn = mkButton(root, '跳过教学', 180, 40, 0, 330, { size: 15 });
+    onBtn(this.skipBtn, () => this.doSkipTutorial());
+    this.skipBtn.node.active = false;
 
     const pad = mkNode('pad', root, 220, 220, -510, -230);
     const dirs: { d: Dir; label: string; x: number; y: number }[] = [
@@ -268,6 +273,8 @@ export class TowerManager extends Component {
     this.audio.setMusicOn(this.save.musicOn);
     this.audio.setSfxOn(this.save.sfxOn);
     this.refresh();
+    const f = floorOf(this.data, this.save.floor);
+    if (f && f.tutorial) this.msgLb.string = '教学层：先练移动与气力，撞怪前点选技能';
   }
 
   private persist(): void {
@@ -281,6 +288,7 @@ export class TowerManager extends Component {
     const st = stateOf(this.save, floor.id);
     this.map.render(floor, st, this.save, this.data);
     this.audio.setScene(floor.biome, false);
+    this.skipBtn.node.active = !!floor.tutorial;
     this.renderHud(floor);
     this.renderSkills();
   }
@@ -297,7 +305,9 @@ export class TowerManager extends Component {
     this.hpBar.set(s.hpMax > 0 ? s.hp / s.hpMax : 0);
     this.qiBar.set(s.qiMax > 0 ? s.qi / s.qiMax : 0);
     const st = stateOf(this.save, floor.id);
-    if (bossDefeated(floor, st)) {
+    if (floor.tutorial) {
+      this.goalLb.string = '目标：教学练手，然后下楼';
+    } else if (bossDefeated(floor, st)) {
       this.goalLb.string = '目标：走楼梯下行';
     } else {
       let bossName = 'Boss';
@@ -374,7 +384,7 @@ export class TowerManager extends Component {
     this.refresh();
     this.playEvents(r.events);
     if (r.dead) {
-      this.ui.modal('你被抬走了', 'HP 归零，本档重来：回到 F10 出生点。', '重开本档', () => this.resetSave());
+      this.ui.modal('你被抬走了', 'HP 归零，本档重来：回到 F11 教学层出生点。', '重开本档', () => this.resetSave());
     }
   }
 
@@ -587,8 +597,9 @@ export class TowerManager extends Component {
         '技能：右下点选叠加，撞怪时结算并耗气',
         '点怪只看战斗预览，走近一格才能进攻',
         '战争迷雾：走过的区域永久点亮，视野随等级与川宝扩大',
+        'F11 教学层全图点亮，收获不带入 F10，可随时跳过',
         '门禁卡开门，裂纹墙靠 chaos，幻象墙靠川宝，密码门靠幻幻',
-        '击败本层 Boss 后才能走楼梯下行',
+        '击败本层 Boss 后才能走楼梯下行（教学层除外）',
       ];
       let y = 140;
       for (const ln of lines) {
@@ -604,8 +615,24 @@ export class TowerManager extends Component {
     this.persist();
   }
 
+  private doSkipTutorial(): void {
+    if (!this.ready) return;
+    const next = skipTutorial(this.save, this.data);
+    if (!next) {
+      this.ui.toast('当前不在教学层');
+      return;
+    }
+    this.save = next;
+    this.selected = [];
+    this.persist();
+    this.refresh();
+    this.audio.sfx('click');
+    this.msgLb.string = '已跳过教学，进入 F10';
+    this.ui.toast('教学收获不带入 F10，全新开局');
+  }
+
   private confirmReset(): void {
-    this.ui.modal('重开本档', '清空魔塔进度，回到 F10 出生点。放置版存档不受影响。', '确认重开', () => this.resetSave());
+    this.ui.modal('重开本档', '清空魔塔进度，回到 F11 教学层出生点。放置版存档不受影响。', '确认重开', () => this.resetSave());
   }
 
   private resetSave(): void {
@@ -614,7 +641,7 @@ export class TowerManager extends Component {
     exploreCurrent(this.save, this.data);
     this.persist();
     this.refresh();
-    this.msgLb.string = '已重开，从 F10 出生点出发';
+    this.msgLb.string = '已重开，从 F11 教学层出发';
     this.ui.toast('已重开本档');
   }
 }

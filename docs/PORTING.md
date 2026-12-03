@@ -4,7 +4,7 @@
 目标：微信小游戏首发 → Web/H5 → Steam → 移动端。引擎 Cocos Creator 3.8.8 + TypeScript。
 本文记录已落地的移植实现与剩余构建步骤；H5 现状代码参考见 TECH.md，范围见 GDD.md，决策见 DECISIONS.md，魔塔技术设计见 TECH.md §10。
 
-> **魔塔转向影响（第五轮 + 第六轮主角/同伴细化 + 阶段 1 core + 阶段 2 美术/视图第一、二轮已落地）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环**已在魔塔版被替换**（MapView tileset 渲染 + MoveInput 移动输入 + TowerManager 移动探索循环已落地；**第二轮改全屏地图 1248×720 + 战争迷雾 + 摄像机整格吸附跟随 + 覆盖 HUD + 技能排 + 6 弹窗**，F10 扩到 31×23；旧 GameManager 组件保留在 main.scene 但 `_enabled:false`，回滚 = 翻两个布尔）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵（**F10 `boss10` 已出，其余 9 待阶段 4**）+ tileset 图集（**29 图素已出，legend 阶段 1 定稿**）+ **主角形象自定义分层资产 18 张已出（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。第六轮新增数据 companions.json/equips.json/hero.json/floors.json **阶段 1 已落地并 sync 进 assets/resources/data**（F10 单层 31×23，F9–F1 与 F11 教学层待后续）。
+> **魔塔转向影响（第五轮 + 第六轮主角/同伴细化 + 阶段 1 core + 阶段 2 美术/视图第一、二轮 + F11 教学层已落地）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环**已在魔塔版被替换**（MapView tileset 渲染 + MoveInput 移动输入 + TowerManager 移动探索循环已落地；**全屏地图 1248×720 + 战争迷雾 + 摄像机整格吸附跟随 + 覆盖 HUD + 技能排 + 6 弹窗**，F10 扩到 31×23；**F11 教学层 21×11 小地图居中、无迷雾、可跳过、收获不带入 F10**；旧 GameManager 组件保留在 main.scene 但 `_enabled:false`，回滚 = 翻两个布尔）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵（**F10 `boss10` 已出，其余 9 待阶段 4**）+ tileset 图集（**29 图素已出，legend 阶段 1 定稿**）+ **主角形象自定义分层资产 18 张已出（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。数据 companions.json/equips.json/hero.json/floors.json **已落地并 sync 进 assets/resources/data**（**F11 教学层 + F10 31×23 已出**，F9–F1 待阶段 4）。
 
 **本机已装 Cocos Creator 3.8.8**（引擎源码在 `C:\ProgramData\cocos\editors\Creator\3.8.8\resources\resources\3d\engine\cocos\`，可直接读来核实 API，见 DECISIONS 2026-12-03）。**微信开发者工具用户侧已装并已跑通放置版发布线**（见第 7-8 节）；ffmpeg 不在 PATH。魔塔版的微信端到端验收仍待在开发者工具里跑真实产物。已用「静态结构校验 + cc 类型桩真类型检查」作开发期门（见第 6 节），最终构建必须在用户的 Cocos 里跑。
 
@@ -13,8 +13,8 @@
 - 工具：Cocos Creator 3.8.8、微信开发者工具（稳定版）。Node 已有 v22.12.0。
 - 账号：mp.weixin.qq.com 注册微信小游戏账号（个人主体），拿到 AppID。**当前工程根 `project.config.json` 的 `wxd1001b264cb4f3a2` 与构建 profiles 的 `wx6ac3f5090a6b99c5` 都是 Cocos 内置占位符，不是自己的 AppID，用它们无法上传体验版**（audit:build 会 FAIL）。微信测试号同样不能上传/生成体验版，只能开发者工具预览+真机调试。
 - 资质：体验版免审核免资质，朋友扫码试玩；正式上线免费个人主体通常需软著 + 自审自查报告（以微信后台游戏类目要求为准）；含内购需企业主体 + 版号，本项目不做。
-- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1690KB**（音频 1493KB + 精灵 4KB + 图素 3KB + 数据 **15KB** + 代码 **175KB**，阶段 2 视图**第二轮**后 check:cocos 实测），裁剪引擎后主包可容纳。**魔塔版剩余预估增量**：其余 9 Boss 精灵（约 +2KB）+ floors.json 补齐 F9–F1（**第二轮起单层 31×23 量级，9 层约 +40KB**）+ F11 教学层（约 +2KB）+ 形象面板/剧情接线代码（约 +15KB），合计约 +60KB，仍远低于 4MB。音频 12 loops 复用不增。29 图素 + 主角分层 18 张 + F10 Boss + MapView/MoveInput/TowerManager（含第二轮全屏 HUD/迷雾/技能排/6 弹窗）已计入当前 1690KB。
-- **存档体积（第二轮新增 explored 字段）**：`FloorState.explored: string[]` 存已点亮格 `"x,y"`。单层 31×23=713 格全探索约 **5.7KB**（每格约 8 字节含引号逗号），10 层全探索约 **60KB**，加 F11 与其余字段仍远低于微信单 key 10MB 上限。存档版本 **v3→v4**，不做迁移（魔塔档未发布，旧档直接弃）。
+- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1694KB**（音频 1493KB + 精灵/图素 PNG 7KB + 数据 **16KB** + 代码 **178KB**，**F11 教学层**后 check:cocos 实测），裁剪引擎后主包可容纳。**魔塔版剩余预估增量**：其余 9 Boss 精灵（约 +2KB）+ floors.json 补齐 F9–F1（**单层 31×23 量级，9 层约 +40KB**）+ 形象面板/剧情接线代码（约 +15KB），合计约 +57KB，仍远低于 4MB。音频 12 loops 复用不增。29 图素 + 主角分层 18 张 + F10 Boss + MapView/MoveInput/TowerManager（含全屏 HUD/迷雾/技能排/6 弹窗）+ **F11 教学层（21×11，复用 bat 精灵零新美术）**已计入当前 1694KB。
+- **存档体积（explored 字段）**：`FloorState.explored: string[]` 存已点亮格 `"x,y"`。单层 31×23=713 格全探索约 **5.7KB**（每格约 8 字节含引号逗号），10 层全探索约 **60KB**；F11 教学层 231 格全点亮约 **1.8KB**，但**下行/跳过时 `resetProgress` 清 `floors={}`，教学层状态不持久累积**。合计仍远低于微信单 key 10MB 上限。存档版本 **v4**，不做迁移（魔塔档未发布，旧档直接弃）。
 
 ## 1. 总体策略（已执行）
 

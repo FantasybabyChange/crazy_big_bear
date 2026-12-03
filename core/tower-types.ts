@@ -111,6 +111,7 @@ export interface FloorDef {
   links: Record<string, string[]>;
   equips: Record<string, string>;
   bossId: string;
+  tutorial?: boolean;
   storyPre?: string;
   storyPost?: string;
 }

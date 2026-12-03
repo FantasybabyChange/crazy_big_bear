@@ -136,20 +136,21 @@ export function solveFloor(
     const st = stateOf(save, floor.id);
     const stairs = findTile(floor, 'stairsDown');
 
-    if (bossDefeated(floor, st)) {
+    const stairsOpen = bossDefeated(floor, st) || !!floor.tutorial;
+    if (stairsOpen) {
       if (stairs.length === 0) return { solved: true, moves, save, log, reason: null };
       const goal = stairs[0];
       if (save.pos.x === goal.x && save.pos.y === goal.y) {
         return { solved: true, moves, save, log, reason: null };
       }
-      const path = bfs(save, data, (s) => s.pos.x === goal.x && s.pos.y === goal.y, 3000);
+      const path = bfs(save, data, (s) => s.floor !== floor.id || (s.pos.x === goal.x && s.pos.y === goal.y), 3000);
       if (path) {
         save = path.save;
         moves += path.dirs.length;
         log.push('stairs ' + path.dirs.length);
         continue;
       }
-      return { solved: false, moves, save, log, reason: 'stairsUnreachable' };
+      if (!floor.tutorial) return { solved: false, moves, save, log, reason: 'stairsUnreachable' };
     }
 
     const supply = collectTiles(save, data, floor, SUPPLY_TILES);
@@ -179,16 +180,22 @@ export function solveFloor(
 
     const mobs = floor.entities.filter((e) => e.kind === 'enemy' && !has(st.defeated, e.id) && e.enemy);
     let bestMob: Entity | null = null;
+    let bestCombo: TowerSkillDef[] = [];
     let bestLoss = Infinity;
     for (let i = 0; i < mobs.length; i++) {
-      const r = resolveCombat(computeStats(save, data), mobs[i].enemy as NonNullable<Entity['enemy']>, [], availableSkills(save, data));
+      const stats = computeStats(save, data);
+      const owned = availableSkills(save, data);
+      const en = mobs[i].enemy as NonNullable<Entity['enemy']>;
+      const combo = bestSkillCombo(stats, en, owned);
+      const r = resolveCombat(stats, en, combo, owned);
       if (r.canWin && r.loss < bestLoss) {
         bestLoss = r.loss;
         bestMob = mobs[i];
+        bestCombo = combo;
       }
     }
     if (bestMob) {
-      const path = fightEntity(save, data, floor, bestMob, []);
+      const path = fightEntity(save, data, floor, bestMob, bestCombo);
       if (path) {
         save = path.save;
         moves += path.dirs.length;
