@@ -122,7 +122,7 @@ for (const n of ['bears', 'enemies', 'stages', 'story']) wanted.add(`data/${n}`)
 let spritePathBad = 0;
 for (const f of files) {
   const src = readFileSync(f, 'utf8');
-  for (const m of src.matchAll(/resources\.load\(\s*`(sprites\/[^`]+)`/g)) {
+  for (const m of src.matchAll(/resources\.load\(\s*`((?:sprites|tiles)\/[^`]+)`/g)) {
     if (!m[1].endsWith('/spriteFrame')) { bad(`sprite load path missing /spriteFrame: ${m[1]} (${relative(ASSETS, f)})`); spritePathBad++; }
   }
 }
@@ -254,13 +254,86 @@ console.log('5. package size estimate');
 const sizeOf = (d) => walk(d).filter((f) => !f.endsWith('.meta')).reduce((a, f) => a + statSync(f).size, 0);
 const audio = sizeOf(join(RES, 'audio'));
 const sprites = sizeOf(join(RES, 'sprites'));
+const tiles = existsSync(join(RES, 'tiles')) ? sizeOf(join(RES, 'tiles')) : 0;
 const data = sizeOf(join(RES, 'data'));
 const code = sizeOf(join(ASSETS, 'scripts')) + sizeOf(join(ASSETS, 'core'));
 const kb = (n) => `${(n / 1024).toFixed(0)}KB`;
-console.log(`  audio ${kb(audio)}  sprites ${kb(sprites)}  data ${kb(data)}  code ${kb(code)}`);
-const assets = audio + sprites + data + code;
+console.log(`  audio ${kb(audio)}  sprites ${kb(sprites)}  tiles ${kb(tiles)}  data ${kb(data)}  code ${kb(code)}`);
+const assets = audio + sprites + tiles + data + code;
 console.log(`  assets total ${kb(assets)}; wechat main package limit 4096KB`);
 check(assets < 2048 * 1024, 'assets under 2MB, leaves room for trimmed engine');
+
+console.log('6. tile & hero art integrity');
+const { TILES, TILE_LEGEND } = await import('./art/tiles.mjs');
+const { HERO_LAYERS, FUR_IDS, HAIR_IDS, GENDER_IDS } = await import('./art/hero.mjs');
+const { validateArt } = await import('./png-meta.mjs');
+const { SPRITES } = await import('./export-sprites.mjs');
+
+const artProblems = validateArt('tiles', TILES).concat(validateArt('hero', HERO_LAYERS), validateArt('sprites', SPRITES));
+for (const p of artProblems) bad(`art: ${p}`);
+check(artProblems.length === 0, 'all char art is 16x16 with palette-covered chars');
+
+const TILE_FILE = {
+  wall: 'wall', floor: 'floor', stairsDown: 'stairs-down', stairsUp: 'stairs-up',
+  doorY: 'door-y', doorB: 'door-b', doorR: 'door-r', tech: 'tech', illusion: 'illusion',
+  crack: 'crack', gate: 'gate', plate: 'plate', block: 'block', thorn: 'thorn', trap: 'trap',
+  swamp: 'swamp', tea: 'tea', meal: 'meal', coffee: 'coffee', armor: 'armor', lunch: 'lunch',
+  cardY: 'card-y', cardB: 'card-b', cardR: 'card-r', equip: 'equip',
+};
+const floorSrc = readFileSync(join(ROOT, 'core/floor.ts'), 'utf8');
+const charsBlock = floorSrc.match(/TILE_CHARS[^=]*=\s*\{([\s\S]*?)\n\}/)[1];
+const conveyorBlock = floorSrc.match(/CONVEYOR_CHARS[^=]*=\s*\{([\s\S]*?)\n\}/)[1];
+const coreLegend = {};
+for (const m of charsBlock.matchAll(/(?:'([^']+)'|([A-Za-z]))\s*:\s*'([^']+)'/g)) coreLegend[m[1] ?? m[2]] = m[3];
+const coreConveyor = {};
+for (const m of conveyorBlock.matchAll(/([A-Za-z])\s*:\s*'([^']+)'/g)) coreConveyor[m[1]] = m[2];
+
+let legendBad = 0;
+const coreChars = Object.keys(coreLegend);
+const artChars = Object.keys(TILE_LEGEND);
+if (coreChars.length !== artChars.length) { bad(`legend char count drift: core ${coreChars.length} vs art ${artChars.length}`); legendBad++; }
+for (const ch of coreChars) {
+  const type = coreLegend[ch];
+  const file = type === 'conveyor' ? `conveyor-${coreConveyor[ch][0]}` : TILE_FILE[type];
+  if (!file) { bad(`no tile file mapping for TileType '${type}' (legend '${ch}')`); legendBad++; continue; }
+  if (TILE_LEGEND[ch] !== file) { bad(`legend '${ch}': art maps '${TILE_LEGEND[ch]}' but core TileType '${type}' needs '${file}'`); legendBad++; }
+  if (!TILES[file]) { bad(`tile art missing: ${file}`); legendBad++; }
+}
+check(legendBad === 0, `${coreChars.length} legend chars agree between core/floor.ts and art/tiles.mjs (${Object.keys(TILES).length} tiles)`);
+
+const typesSrc = readFileSync(join(ROOT, 'core/tower-types.ts'), 'utf8');
+const unionOf = (name) => {
+  const block = typesSrc.match(new RegExp(`export type ${name} =([\\s\\S]*?);`))[1];
+  const out = [];
+  for (const m of block.matchAll(/'([^']+)'/g)) out.push(m[1]);
+  return out;
+};
+let idBad = 0;
+for (const [label, ids, coreIds] of [['fur', FUR_IDS, unionOf('FurId')], ['hair', HAIR_IDS, unionOf('HairId')], ['gender', GENDER_IDS, unionOf('Gender')]]) {
+  if (ids.join(',') !== coreIds.join(',')) { bad(`${label} ids drift: art [${ids}] vs core [${coreIds}]`); idBad++; }
+}
+check(idBad === 0, 'hero fur/hair/gender ids match core/tower-types.ts unions');
+
+const expectedFiles = [];
+for (const n of Object.keys(TILES)) expectedFiles.push([join(RES, 'tiles', `${n}.png`), `tiles/${n}`]);
+for (const n of Object.keys(HERO_LAYERS)) expectedFiles.push([join(RES, 'sprites', 'hero', `${n}.png`), `sprites/hero/${n}`]);
+for (const n of Object.keys(SPRITES)) expectedFiles.push([join(RES, 'sprites', `${n}.png`), `sprites/${n}`]);
+let pngBad = 0;
+for (const [p, label] of expectedFiles) {
+  if (!existsSync(p)) { bad(`png missing: ${label} (run npm run tiles:cocos / hero:cocos / sprites:cocos)`); pngBad++; continue; }
+  const buf = readFileSync(p);
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  if (w !== 16 || h !== 16) { bad(`png not 16x16: ${label} is ${w}x${h}`); pngBad++; }
+}
+check(pngBad === 0, `${expectedFiles.length} pngs present and 16x16 (29 tiles + 18 hero layers + ${Object.keys(SPRITES).length} sprites)`);
+
+const entityKinds = [];
+const floorsData = JSON.parse(readFileSync(join(ROOT, 'data/floors.json'), 'utf8'));
+for (const f of floorsData) for (const e of f.entities) if (e.enemy) entityKinds.push(e.enemy.kind);
+let bossBad = 0;
+for (const k of entityKinds) if (!SPRITES[k]) { bad(`entity sprite missing for kind '${k}'`); bossBad++; }
+check(bossBad === 0, `${entityKinds.length} floor entity kinds have sprites`);
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

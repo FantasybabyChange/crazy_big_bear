@@ -152,3 +152,10 @@
 | 2026-12-03 | **求解器 = BFS 最短路 + 贪心优先级**（Boss 已死→走楼梯 / 收补给 / 打 Boss / 打最省血杂兵 / 收奶茶大餐 / stuck）；BFS 用无技能 step 展开会顺路打怪，故求解器测试只断言 solved/补给/位置/确定性，精确预算交 resolveCombat 单测 | 阶段 1 实施发现：求解器终局 hp/level 不固定，不能拿它断言精确数学 |
 | 2026-12-03 | 奶茶/大餐**进背包库存手动使用**（非拾取即喝）；下一层数据缺失时楼梯只进入不切层（阶段 1 只有 F10） | 库存是魔塔资源管理决策点；阶段 4 补齐 F9–F1 后自然切层 |
 | 2026-12-03 | displayName 修正：**canon 默认名不受 ≤8 字限制**（super bear 10 字符），只有玩家自定义名走 cleanName 截断 | 阶段 1 实施发现原实现把默认名截成「super be」；与 DECISIONS 2026-12-03「canon 默认名不受限制」条对齐 |
+| 2026-12-03 | **阶段 2 美术资产落地**：29 图素 + 主角分层 18 + F10 Boss `boss10`，共 60 PNG（assets 1655KB）；新增 tools/png-meta.mjs / art/tiles.mjs / art/hero.mjs / export-tiles.mjs / export-hero.mjs，npm scripts tiles:cocos / hero:cocos / sprites:cocos | 用户选「先出美术资产」；png-meta 共享 PNG 编码器 + image meta 生成（保留既有 uuid）+ 字符画校验 + 翻转/旋转 |
+| 2026-12-03 | export-sprites 改为**写 PNG + meta**（原先只写 PNG，新增精灵会造无 meta 孤儿使 check:cocos FAIL）；编码器移入 png-meta 共享，encodePNG 从 export-sprites re-export 保 export-icon 兼容 | 阶段 2 实施发现管线缺口 |
+| 2026-12-03 | 图素**全 16×16 不透明自包含**（道具/机关带地板底色），MapView 一格一 Sprite 无需叠层；幻象墙与墙同图、trap.png 是揭示后样子（未揭示 MapView 画 floor） | 简化渲染与脏标记增量更新；「识破」被动靠换图兑现而非叠层 |
+| 2026-12-03 | 传送带四向 / 楼梯上下由 up / down 图**翻转/旋转派生**，不手画四份 | 保证箭头方向一致、改一处全向同步 |
+| 2026-12-03 | 发型高光改 **office-partition 灰小面积点缀**（刺尖/丸子顶/呆毛尖），发块落 row3、眉 row5、眼 row6；渲染顺序 **body → hair → gender** | 目视验收发现原全宽 office-light 白边像头带、发块与眉毛连成黑杠压住眼睛；灰高光保黑毛上发型可辨；性别层最后画不被长发遮 |
+| 2026-12-03 | 新美术校验放 **check:cocos 第 6 组**而非 vitest：16×16/调色板/legend 与 core/floor.ts 逐字符一致/fur-hair-gender id 与 core union 一致/PNG 实测尺寸/楼层 entity kind 有精灵 | tsconfig 无 allowJs，tests 引 .mjs 会破坏 typecheck；check:cocos 本就是必跑门，等效覆盖 |
+| 2026-12-03 | 地板逐 biome 覆写**延后阶段 4**：当前 floor 用通用 token #3A4A3E，biome 氛围靠 Background AMBIENT | 避免 10 biome × 2 变体资产膨胀；F10 垂直切片先验渲染链路 |

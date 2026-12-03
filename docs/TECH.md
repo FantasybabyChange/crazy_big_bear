@@ -394,7 +394,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 ### 10.3 渲染（tileset 精灵，TiledMap 不可用）
 
 - **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3 → 48px，13×13=624px。
-- 新工具 `tools/export-tiles.mjs` 复用 export-sprites 的纯 Node PNG 编码器（crc32/chunk/encodePNG）生成图素图集，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。
+- 新工具 `tools/export-tiles.mjs`（`npm run tiles:cocos`）复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器（crc32/chunk/encodePNG）+ image meta 生成（保留既有 uuid）生成图素，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。字符画真源 `tools/art/tiles.mjs`（29 图素 + TILE_LEGEND），主角分层真源 `tools/art/hero.mjs`（18 层，`npm run hero:cocos`）。
 - 渲染为 Sprite 节点铺网格容器，**脏标记增量更新**（只重绘变化的格，避免每帧全量）。角色（熊/怪/Boss）用现有精灵管线，16×16 scale 3 与图素对齐。
 - Background AMBIENT 氛围复用 biomes 倒序映射，作地图背景。
 - 加载路径 `tiles/${name}/spriteFrame` 子资产（同精灵坑）；Sprite 先 sizeMode=CUSTOM 再赋 spriteFrame。
@@ -441,7 +441,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 已覆盖：战斗数学（普通 + 先攻/连击/吸血/坚固 + 三特殊叠加 + noDamage/vampStall/lethal）、技能四型修正与 qi/owner 拒绝、bestSkillCombo 最省费、气力随主动步恢复与上限、滑行不回复、移动/墙/边界、门禁卡消耗与缺卡阻挡、道具按坐标只拾一次、Boss 门与楼梯门、撞怪结算与升级、荆棘/陷阱（chaos 免疫、川宝揭示、只伤一次）、裂纹墙/幻象墙/密码门/重箱/开关/联动门的同伴进度门、推箱撞墙阻挡、推箱压开关开门、传送带链式滑行、泥沼冰面滑出、滑行遇墙停、同伴营救去重、装备格、致死机关 dead 标志、存档往返/损坏/版本/ hostile 字段守卫/cloneSave 深拷贝/canon 名与自定义名、**F10 13×13 与 legend 合法性**、**F10 求解器通关 + 跨次确定性**、楼梯跨层。
 
-旧放置 battle/growth/collection/sprites 32 测试与 music 9 测试**原样保留全绿**（放置 core 未动）。sprites 组扩展覆盖 10 新 Boss + tileset 留阶段 2。
+旧放置 battle/growth/collection/sprites 32 测试与 music 9 测试**原样保留全绿**（放置 core 未动）。新美术（29 图素 + 18 主角层 + 13 精灵含 boss10）校验在 **check:cocos 第 6 组**：字符画 16×16/调色板覆盖、TILE_LEGEND 与 core/floor.ts 逐字符一致、fur/hair/gender id 与 core/tower-types.ts union 一致、60 PNG 实测 16×16、楼层 entity kind 有对应精灵。放 check:cocos 而非 vitest 因 tsconfig 无 allowJs，tests 引 .mjs 会破坏 typecheck。
 
 ### 10.8 复用 / 废弃 / 重新引入（代码层）
 
@@ -449,7 +449,8 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环、preview（已冻结）、小k/绿绿数据与精灵占用。
 **重新引入（魔塔新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
 **新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10）、tests/tower.test.ts。
-**新增（阶段 2+ 待做）**：tools/export-tiles.mjs、**主角精灵（默认名 super bear）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2）+「形象」面板**、10 Boss 精灵（F10 Boss 现用 kind `boss10` 占位，精灵待画）、MapView.ts、TowerManager.ts（替换 GameManager 主循环）、移动输入。
+**新增（阶段 2 美术已落地）**：tools/png-meta.mjs（共享 PNG 编码器 + image meta + 字符画校验 + 翻转/旋转）、tools/art/tiles.mjs（29 图素）、tools/art/hero.mjs（18 主角层）、tools/export-tiles.mjs、tools/export-hero.mjs、export-sprites 追加 `boss10`（F10 金牌主管）并改为写 PNG+meta。
+**新增（阶段 2+ 待做）**：「形象」面板、其余 9 Boss 精灵、MapView.ts、TowerManager.ts（替换 GameManager 主循环）、移动输入、F9–F1 数据。
 
 ### 10.9 红线继承
 
@@ -467,5 +468,19 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **阶段 1 有意偏离（已在 §10.1/10.2/10.6 注明）**：① 魔塔 core 独立新文件，放置 core 不动；② 存档只存 hp/qi，其余派生；③ legend 门改 1/2/3、传送带改 U/D/L/R 解字符冲突；④ heal 定为战前抬血上限 hpMax；⑤ 坚固只减半基础输出、技能加伤后叠加；⑥ qi 只按主动步回复、滑行不回复；⑦ 开关「踩上即永久开门」按 DESIGN 4.7 字面实现（重箱用于够不到的开关）；⑧ 下一层数据缺失时楼梯只进入不切层（阶段 1 只有 F10）。
 
-**下一步（阶段 2）**：tools/export-tiles.mjs 出最小图素集 + 主角分层 18 张 + F10 Boss 精灵 → MapView.ts / TowerManager.ts / 移动输入 → 微信构建 + audit:build + DevTools 真机验收。
+**下一步（阶段 2 视图）**：MapView.ts / TowerManager.ts / 移动输入 → 微信构建 + audit:build + DevTools 真机验收。
+
+### 10.11 阶段 2 美术落地记录（2026-12-03）
+
+**资产**：29 图素（`assets/resources/tiles/`）+ 18 主角分层（`assets/resources/sprites/hero/`）+ 13 精灵（含新 `boss10`）= 60 PNG，全 16×16。check:cocos ALL PASSED（132 metas、11 目录、assets **1655KB** = audio 1493 + sprites 4 + tiles 3 + data 14 + code 140）。
+
+**管线**：`tools/png-meta.mjs` 收敛 PNG 编码器 + image meta 生成（`writeImage` 保留既有 uuid，避免重导出换 uuid 断引用）+ `validateArt`（16 行×16 字符/调色板覆盖/#RRGGBB）+ `flipV/rotateCW/rotateCCW`。三个导出器（sprites/tiles/hero）先 validateArt 失败即 exit 1，再逐张写 PNG+meta。npm scripts：`sprites:cocos` / `tiles:cocos` / `hero:cocos`。
+
+**图素设计**：全不透明自包含（道具/机关带地板底色 #3A4A3E），MapView 一格一 Sprite。幻象墙 `illusion` 与 `wall` 同图（揭示前不可辨）；`trap.png` 是揭示后碳粉黑+红 X，未揭示 MapView 画 `floor`。传送带四向由 `conveyor-u` 翻转/旋转派生，楼梯上由楼梯下翻转派生。色值全复用 STYLE token，无新色。
+
+**主角分层**：身体 8 毛色 baked（主色+特征色+ink 眼鼻+wood-dark 脚+gold-hi 工牌挂绳），发型 8 overlay（ink 主色 + office-partition 灰小面积高光），性别 2（男粗眉 / 女睫毛+腮红）。渲染顺序 body → hair → gender。发块 row3、眉 row5、眼 row6，留出额头间隔避免发块压眼。
+
+**目视验收**：`dist/art-sheet.mjs`（dist 被 gitignore）合成放大对照图，29 图素 + 8 发型组合 + boss10 逐一目视；首版发型全宽白边像头带、发块与眉毛连成黑杠压眼，已按上条修正后复验通过。
+
+**有意偏离**：地板逐 biome 覆写延后阶段 4（当前通用 floor token，biome 氛围靠 Background AMBIENT），避免 10×2 变体资产膨胀。
 

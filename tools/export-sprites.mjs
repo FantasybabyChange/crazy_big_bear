@@ -1,11 +1,10 @@
-// 精灵图导出脚本：把 bearDraw.ts 的字符画批量生成 PNG
+// 精灵图导出脚本：把字符画批量生成 PNG + Cocos image meta
 // 用法: node tools/export-sprites.mjs
-// 输出: bear_cocos/assets/textures/sprites/*.png
+// 输出: bear_cocos/assets/resources/sprites/*.png
 
-import { writeFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { deflateSync } from 'zlib';
+import { encodePNG, rasterize, writeImage, validateArt } from './png-meta.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(__dirname, '..', 'bear_cocos', 'assets', 'resources', 'sprites');
@@ -265,105 +264,43 @@ export const SPRITES = {
     ],
     palette: { B: '#4A4E69', D: '#2E3148', L: '#8A8FA8', R: '#E74C3C', W: '#F2EFE6', O: '#C9A227', N: '#1E242A' },
   },
+  boss10: {
+    map: [
+      '................',
+      '..BB........BB..',
+      '.BMMB......BMMB.',
+      '..BBBBBBBBBBBB..',
+      '.BBBBBBBBBBBBBB.',
+      '.BBNBBBBBBBBNBB.',
+      '.BBBBBBBBBBBBBB.',
+      '.BBBBMMMMMMBBBB.',
+      '.BBBBMMNNMMBBBB.',
+      '..SSSSSSSSSSSS..',
+      '.SSSWWWWWWWWSSS.',
+      '.SSSWWRRRRWWSSS.',
+      '.GSSWWRRRRWWSSG.',
+      '.SSSWWHHHHWWSSS.',
+      '..DD........DD..',
+      '................',
+    ],
+    palette: { B: '#8B5A2B', M: '#C89B6A', N: '#1F150C', S: '#2A2A2E', W: '#E8E4D8', R: '#C0392B', G: '#C9A227', H: '#F5C542', D: '#2A1F12' },
+  },
 };
 
-// ---- PNG 编码（无依赖，纯 Node 实现）----
-
-function crc32(buf) {
-  let table = crc32.table;
-  if (!table) {
-    table = crc32.table = new Int32Array(256);
-    for (let i = 0; i < 256; i++) {
-      let c = i;
-      for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[i] = c;
-    }
-  }
-  let crc = -1;
-  for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ table[(crc ^ buf[i]) & 0xff];
-  return (crc ^ -1) >>> 0;
-}
-
-function chunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const typeBuf = Buffer.from(type, 'ascii');
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])));
-  return Buffer.concat([len, typeBuf, data, crcBuf]);
-}
-
-export function encodePNG(width, height, rgba) {
-  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;  // bit depth
-  ihdr[9] = 6;  // RGBA
-  ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
-
-  // 像素数据：每行前加 filter byte (0)
-  const raw = Buffer.alloc(height * (1 + width * 4));
-  for (let y = 0; y < height; y++) {
-    raw[y * (1 + width * 4)] = 0;
-    for (let x = 0; x < width; x++) {
-      const si = (y * width + x) * 4;
-      const di = y * (1 + width * 4) + 1 + x * 4;
-      raw[di] = rgba[si];
-      raw[di + 1] = rgba[si + 1];
-      raw[di + 2] = rgba[si + 2];
-      raw[di + 3] = rgba[si + 3];
-    }
-  }
-
-  const compressed = deflateSync(raw);
-
-  return Buffer.concat([
-    sig,
-    chunk('IHDR', ihdr),
-    chunk('IDAT', compressed),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
+export { encodePNG } from './png-meta.mjs';
 
 // ---- 主逻辑 ----
 
 function main() {
-  mkdirSync(OUT_DIR, { recursive: true });
-
-  const SCALE = 1; // 16x16 原始尺寸，Cocos 里再缩放
+  const problems = validateArt('sprites', SPRITES);
+  if (problems.length) {
+    for (const p of problems) console.error(`  ART FAIL ${p}`);
+    process.exit(1);
+  }
 
   for (const [kind, def] of Object.entries(SPRITES)) {
-    const w = 16 * SCALE;
-    const h = 16 * SCALE;
-    const rgba = Buffer.alloc(w * h * 4);
-
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        const ch = def.map[y][x];
-        if (ch === '.') continue;
-        const hex = def.palette[ch];
-        if (!hex) continue;
-        const r = parseInt(hex.slice(1, 3), 16);
-        const g = parseInt(hex.slice(3, 5), 16);
-        const b = parseInt(hex.slice(5, 7), 16);
-        for (let sy = 0; sy < SCALE; sy++) {
-          for (let sx = 0; sx < SCALE; sx++) {
-            const px = x * SCALE + sx;
-            const py = y * SCALE + sy;
-            const i = (py * w + px) * 4;
-            rgba[i] = r;
-            rgba[i + 1] = g;
-            rgba[i + 2] = b;
-            rgba[i + 3] = 255;
-          }
-        }
-      }
-    }
-
-    const png = encodePNG(w, h, rgba);
-    const outPath = join(OUT_DIR, `${kind}.png`);
-    writeFileSync(outPath, png);
+    const { w, h, rgba } = rasterize(def);
+    writeImage(OUT_DIR, kind, encodePNG(w, h, rgba), w, h);
     console.log(`  ${kind}.png (${w}x${h})`);
   }
 

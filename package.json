@@ -13,6 +13,9 @@
     "assets:cocos": "node tools/setup-cocos-assets.mjs",
     "sync:cocos": "node tools/sync-cocos.mjs",
     "icon": "node tools/export-icon.mjs",
+    "sprites:cocos": "node tools/export-sprites.mjs",
+    "tiles:cocos": "node tools/export-tiles.mjs",
+    "hero:cocos": "node tools/export-hero.mjs",
     "audio:cocos": "node tools/export-audio.mjs"
   },
   "devDependencies": {

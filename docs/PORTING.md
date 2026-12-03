@@ -13,7 +13,7 @@
 - 工具：Cocos Creator 3.8.8、微信开发者工具（稳定版）。Node 已有 v22.12.0。
 - 账号：mp.weixin.qq.com 注册微信小游戏账号（个人主体），拿到 AppID。**当前工程根 `project.config.json` 的 `wxd1001b264cb4f3a2` 与构建 profiles 的 `wx6ac3f5090a6b99c5` 都是 Cocos 内置占位符，不是自己的 AppID，用它们无法上传体验版**（audit:build 会 FAIL）。微信测试号同样不能上传/生成体验版，只能开发者工具预览+真机调试。
 - 资质：体验版免审核免资质，朋友扫码试玩；正式上线免费个人主体通常需软著 + 自审自查报告（以微信后台游戏类目要求为准）；含内购需企业主体 + 版号，本项目不做。
-- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1649KB**（音频 1493KB + 精灵 2KB + 数据 14KB + 代码 140KB，阶段 1 sync 后 check:cocos 实测），裁剪引擎后主包可容纳。**魔塔版预估增量**：10 Boss 精灵（16×16 PNG，约 +2KB）+ tileset 29 图素（16×16 PNG，约 +3KB）+ floors.json 补齐 F9–F1（约 +13KB）+ 魔塔 view 代码（MapView/TowerManager/移动输入/形象面板，约 +35KB），合计约 +53KB，仍远低于 4MB。音频 12 loops 复用不增；**主角形象自定义分层资产 18 张**（身体 8/发型 8/性别 2，16×16 PNG，约 +4KB，已计入精灵增量）。魔塔 core 六文件 + hero/companions/equips/floors(F10) 已计入当前 1649KB。
+- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1655KB**（音频 1493KB + 精灵 4KB + 图素 3KB + 数据 14KB + 代码 140KB，阶段 2 美术后 check:cocos 实测），裁剪引擎后主包可容纳。**魔塔版剩余预估增量**：其余 9 Boss 精灵（约 +2KB）+ floors.json 补齐 F9–F1（约 +13KB）+ 魔塔 view 代码（MapView/TowerManager/移动输入/形象面板，约 +35KB），合计约 +50KB，仍远低于 4MB。音频 12 loops 复用不增。29 图素 + 主角分层 18 张 + F10 Boss 已计入当前 1655KB。
 
 ## 1. 总体策略（已执行）
 
