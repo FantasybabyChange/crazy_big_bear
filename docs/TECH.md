@@ -1,6 +1,6 @@
 # 疯狂大熊 技术栈与代码实现
 
-状态：H5 预览三期已完成；Cocos 代码移植已完成，待用户在 Cocos 中构建验证　更新：2026-12-03　适用：当前 main 分支代码
+状态：H5 预览三期已完成；Cocos 代码移植已完成，放置版体验版已发布；**玩法第五轮转向魔塔式，魔塔技术设计见 §10（待实施），§3-4 描述的放置实现将在阶段 1 起被替换**　更新：2026-12-03　适用：当前 main 分支代码
 
 本文是代码维护参考：技术栈、模块职责、数据流与战斗模型、view 实现、扩展指南、验证流程、已知坑、Cocos 移植映射。玩法规则见 GDD.md，设计提案见 DESIGN.md，美术 token 见 STYLE.md，Cocos 移植实施记录见 PORTING.md。
 
@@ -295,18 +295,140 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **二期（已完成）**：横屏 view 重写——左战斗 640×360 + 右 320px 标签面板（地图/图鉴/升级/设置），场景网格 160×90（P=4、地平线 20% 保留）；U1 地图节点路径+关卡预览、U2 熊详情弹窗、U3 音乐/音效分离（preview 独立设置键，core 不动）、U4 顿帧/像素溶解/boss 横幅。core/data 战斗逻辑零改动。横屏冒烟 17 检查通过，build ~50.7kb。
 - **三期（已完成）**：M1 程序生成 12 loops——core/music.ts（LoopSpec×12 + 确定性旋律/贝斯生成 + getLoop），preview/audio 消费 LoopData 按 biome/battle 播放（鼓组/垫音/装饰音/长音/琶音），main setScene 接线（挂机 biome calm、挑战 battle 变体、boss 关 boss loop、boot 标题 loop）。战斗变体=同旋律提速×1.3+square+鼓组升档（boss 保持 150）。core/data 战斗逻辑零改动。music 9 单测 + 音乐冒烟 11 检查 + 回归 smoke6 17/smoke7 9 通过，build ~60.8kb。
 - **Cocos 移植（代码已完成，待构建验证）**：审计用户自移植的 `bear_cocos/` 并修复 9 类问题（无 .scene / core 导入路径错 / levelOf 导入错 / 数据未加载 / 渲染·UI·音频全缺 / WAV 超包 / 精灵 linear 过滤 / engine.json 臃肿矛盾 / setTimeout）。产物：`assets/main.scene`、GameManager 完全重写（约 640 行）、Ui/Background/BattleView/AudioMgr 四组件、32 mp3（1493KB）、12 精灵 meta 修正、project.json designResolution、engine.json 裁剪、storage typeof 探测、`tools/check-cocos.mjs` + `tools/cocos-check/` 验证工具、package.json 三个新脚本。验证：41 测试 + typecheck + build 60.8kb + esbuild bundle + check:cocos 全绿。**剩余（用户侧）**：装 Cocos 3.8.8 + 微信开发者工具 → 打开 bear_cocos → 构建 wechatgame（确认 Start Scene=main.scene、AppID 填自己注册的（占位符 wxd1001b264cb4f3a2/wx6ac3f5090a6b99c5 不可上传）、orientation=Landscape）→ 微信开发者工具打开 `bear_cocos/build/wechatgame` → 真机预览验收 → 上传设体验版。详见 PORTING.md 阶段 7。
-- **第一章内容重构（方向已定，六阶段待执行）**：2026-12-03 第四轮用户拍板转向「逃离蜂蜜血汗工厂」职场讽刺黑色幽默。诊断根因见 DESIGN.md 第 2 节（趣味性=玩家无真决策、故事性=与玩法零耦合，非内容量问题）。设计定稿：荒诞混搭视觉 / 蜂蜜库存硬压力（摸鱼恢复·加班消耗，归零重置本章保留养成）/ 装备 3 槽位 / 敌人特性护甲·再生·boss双阶段 / 手动技能时机 / Chapter 可扩展模板不定总数。
+- **第一章内容重构（第四轮，六阶段）[已作废-第五轮魔塔转向]**：2026-12-03 第四轮转向「逃离蜂蜜血汗工厂」职场讽刺，主题保留但玩法第五轮彻底改魔塔式，以下放置六阶段不再执行，仅留作历史参考。魔塔分阶段路线见下方 §9 末与 §10。
 
 | 阶段 | 内容 | 关键风险 |
 |---|---|---|
-| 1 | **叙事与数据重包装**：~~先补 data 副本 drift 校验 + data 同步脚本~~（已完成，见下）；再改 bears/enemies/stages/story 文案（id/数值/技能机制全不动）；STYLE 办公室 token 已入表 | 低。story speaker 必须逐字等于 bears.name（chaos 保留原名故不用动）；41 测试不断言文案应仍全绿 |
-| 2 | **战斗架构改造（路线甲）**：battle.ts → `createBattle/step/cast` 交互式步进；BattleView 从事件回放改状态驱动；技能就绪 UI；**保留 `simulateBattle` 作挂机/离线纯函数结算** | 高。41 测试重写；core 副本同步；双模共用同一套规则 |
-| 3 | **敌人特性 + 装备**：护甲/再生/boss双阶段；装备 3 槽位 9-12 件 + 领导掉落 + 金币购买；SaveData 扩字段 + 旧档迁移 | 中-高。存档版本迁移；召唤留第二章（需 core 动态增员） |
-| 4 | **蜂蜜库存 + 本章重置**：消耗恢复规则、重置流程、已通关跳过 | 中。与离线收益结算对齐，离线必须永远正收益 |
-| 5 | **视觉荒诞混搭**：Background 按 STYLE 办公室 token 与元素清单叠加 | 中。矢量重绘量 |
-| 6 | **章节框架抽象**：Chapter 模板，data 支持多章，biome 章内轮换，为雪原分厂铺路 | 中。数据结构向后兼容 |
+| 1 | **叙事与数据重包装**：~~先补 data 副本 drift 校验 + data 同步脚本~~（已完成，见下）；再改 bears/enemies/stages/story 文案 | 低。story speaker 必须逐字等于 bears.name。**更正：41 测试并非不断言文案——tests/core.test.ts:73/78/83/88 断言技能名（波间回复/蜂蜜疗愈/坚壁守护/暴风雪），:246-249 断言 unlockText；改这些文案须同步改测试** |
+| 2 | **战斗架构改造（路线甲）**：battle.ts → `createBattle/step/cast` 交互式步进 | 高。41 测试重写 |
+| 3 | **敌人特性 + 装备**：护甲/再生/boss双阶段；装备 3 槽位 | 中-高。存档版本迁移 |
+| 4 | **蜂蜜库存 + 本章重置**：消耗恢复规则、重置流程 | 中 |
+| 5 | **视觉荒诞混搭**：Background 叠加办公室元素 | 中 |
+| 6 | **章节框架抽象**：Chapter 模板 | 中 |
+
+- **魔塔式重构（第五轮转向 + 第六轮主角/同伴细化，当前有效路线）**：2026-12-03 第五轮用户拍板玩法彻底改魔塔式网格探索解谜，保留血汗工厂主题；第六轮细化为**独立主角 + 四同伴（只给技能不给属性）+ 升级/装备/气力**。设计真源 DESIGN.md 第 4 节，技术设计 §10。分阶段：
+
+| 阶段 | 内容 | 验证门 |
+|---|---|---|
+| 0 | 设计文档定稿（本轮交付） | 用户批准 |
+| 1 | core 魔塔规则纯 TS + 单测（确定性战斗数学/移动/门禁卡/机关/楼层状态/同伴被动判定/逐层存档）；配自动求解器验证 F10 可解 | npm test + typecheck |
+| 2 | F10 垂直切片：tileset 渲染 + 移动输入 + HUD + 战斗预览 + 楼梯（占位 Boss 借 wolfking / 最小 tileset） | check:cocos + build + 微信构建 + audit:build + DevTools |
+| 3 | 主角养成（等级/经验/装备 3 槽位）+ 气力经济 + 主角默认技能 + 四同伴收集与主动技能（chaos 开局 / 强熊 F9 / 幻幻 F6 / 川宝 F5） | 同上 |
+| 4 | 10 层内容 + 机关 + 10 新 Boss 精灵 + 全 tileset + 剧情 | 同上 + 真机 |
+| 5 | 平衡求解器精调（含技能 X 值/气力经济/装备池）/ 打磨 / 音频复用 / 存档 / 发布准备 | 全链路 + 真机 |
 
 - **阶段 1 前置工具（已完成 2026-12-03）**：`tools/sync-cocos.mjs`（`npm run sync:cocos`）同步 core→assets/core 与 data→assets/resources/data，按归一化内容比对避免 CRLF/LF 无谓改动，保留既有 meta uuid、清理孤儿副本；`check-cocos.mjs` 的 `checkCopy()` 对两组副本统一做 drift/缺失/孤儿校验（已负向验证）。另修 `export-sprites.mjs` 的 OUT_DIR 仍指向已废弃的 `assets/textures/sprites`（会造出无 meta 孤儿目录），改为 `assets/resources/sprites`，并把 SPRITES/encodePNG 导出 + main 守卫以便复用。
 - **微信头像（已产出）**：`tools/export-icon.mjs`（`npm run icon [scale]`）复用 export-sprites 的 SPRITES 真源，输出 `store/icon-144.png`（144×144 RGBA PNG，1.0KB）。规格与取舍见 STYLE.md「商店头像」。
-- **发布（并行进行中）**：用户已申请到 AppID，**微信开发者工具尚未安装是 critical path**。本轮先发旧内容（温馨蜂蜜森林版）体验版给朋友测技术稳定性，新设计并行落实文档。完整流程/隐私指引文案/朋友测试清单见 PORTING.md 阶段 7-8。
-- 之后：微信小游戏体验版 → 正式上线 → Web/H5 → Steam → 移动端。
+- **发布（放置版体验版已发布）**：用户已装微信开发者工具、已用自己的 AppID 构建上传并设体验版（放置版温馨蜂蜜森林内容），发布线闭环。**魔塔版可玩前暂停微信上传**，线上体验版保持不动。下次构建须在构建面板 GUI 重填真实 AppID（profiles 现为占位符 wx6ac3f5090a6b99c5，audit:build 会 FAIL）。完整流程/隐私指引文案/朋友测试清单见 PORTING.md 阶段 7-8。
+- 之后：魔塔版体验版 → 正式上线 → Web/H5 → Steam → 移动端。
+
+## 10. 魔塔技术设计（第五轮转向 + 第六轮主角/同伴细化，待实施）
+
+玩法真源 DESIGN.md 第 4 节。本节是代码实施参考：数据模型、渲染、输入、布局、存档、测试、复用/废弃。**阶段 1 起 core 魔塔规则替换放置 battle/growth；§3-4 的放置战斗模型与 view 回放在魔塔版废弃。**
+
+### 10.1 数据模型（core/types.ts 重写）
+
+```
+Stats { hp, hpMax, atk, def, qi, qiMax }      // 主角独有，无 spd（魔塔无行动条）；qi=气力
+Special = 'first' | 'double' | 'vamp' | 'solid'   // 先攻/连击/吸血/坚固
+EnemyInst { id, kind, name, stats:{hp,atk,def}, special:Special[] }   // 按层实例化，kind 引用现有 5 杂兵精灵或 10 新 Boss
+CompanionId = 'chaos' | 'mimi' | 'chuan' | 'huanhuan'   // 四同伴，小k/绿绿删除
+Passive = 'brute' | 'push' | 'detect' | 'decode'        // 硬闯/稳推/识破/解码，已收集即常驻
+SkillKind = 'damage' | 'heal' | 'shield' | 'pierce'     // 加伤/回血/护盾/破防
+SkillDef { id, name, owner:'hero'|CompanionId, kind:SkillKind, power:number, qiCost:number }
+EquipSlot = 'weapon' | 'armor' | 'trinket'
+EquipDef { id, name, slot:EquipSlot, atk?:number, def?:number, hpMax?:number, qiMax?:number }
+TileType = floor|wall|doorY|doorB|doorR|tech|illusion|crack|thorn|trap|conveyor|swamp|block|plate|gate|stairsDown|stairsUp|tea|meal|coffee|armor|lunch|cardY|cardB|cardR|equip
+Entity { id, kind:'enemy'|'boss'|'companion', pos:{x,y}, enemy?:EnemyInst, companionId?:CompanionId }
+FloorDef {
+  id:number, biome:BiomeId, name:string, w:13, h:13,
+  grid:string[],            // 字符行，静态图素（legend 见 10.2）
+  entities:Entity[],        // 怪/Boss/待营救同伴（按 id 记已击败/已收集）
+  links:Record<string,string[]>,   // 开关 id → 联动门 id[]
+  bossId:string, storyPre?:string, storyPost?:string
+}
+FloorState { defeated:string[], picked:string[], opened:string[], broken:string[], revealed:string[], pushed:Record<string,{x,y}> }
+SaveData {
+  version:3, floor:number, pos:{x,y}, stats:Stats,
+  level:number, exp:number,
+  cards:{yellow,blue,red}, drinks:{tea,meal},
+  equipment:Record<EquipSlot,string|null>,
+  companions:CompanionId[],          // 已收集，开局 ['chaos']，第一章集齐 4
+  heroName:string, appearance:Appearance, names:Record<string,string>, storySeen:string[],
+  floors:Record<number,FloorState>, muted:boolean, musicOn:boolean, sfxOn:boolean
+}
+GameData { hero, companions(技能/被动定义), skills:SkillDef[], equips:EquipDef[], enemies(基础定义), floors:FloorDef[], story }
+```
+
+- **形象自定义**：`Appearance { gender:'male'|'female', fur:FurId, hair:HairId }`，FurId 8 值 / HairId 8 值（见 STYLE），SaveData.appearance 持久化，默认 = super bear 出厂组合。**只主角**可自定义。渲染走**分层合成**（身体 8 + 发型 8 + 性别 2 = 18 张 PNG，运行时叠 3 层 Sprite，见 §10.3），非预生成 128 组合。
+
+- **属性来源**：`stats = 等级基础成长(level) + 装备加成(equipment) + 续命补给永久加成(拾取累计)`。同伴**不进 stats**，只贡献 Passive 与 SkillDef。
+- 道具编码进 grid 字符（picked 按坐标记）；怪/Boss/同伴在 entities（defeated 按 id 记，同伴收集进 `companions`）。
+- `FloorState` 去掉 `frozen`（绿绿静滞已删，传送带/泥沼改纯移动谜题）。
+- 存档键新 `crazy_big_bear_tower_v1`，SAVE_VERSION=3，**旧放置档 `crazy_big_bear_save_v1` 不动**（不同游戏，无迁移）。
+
+### 10.2 图素字符 legend（grid）
+
+```
+# 墙   . 地板   D 黄门   B 蓝门   R 红门   T 密码门   I 幻象墙   C 裂纹墙
+> 楼梯下   < 楼梯上   ^ 荆棘   X 隐藏陷阱   P 重箱   O 开关   G 联动门
+u/d/l/r 传送带(上/下/左/右)   ~ 泥沼
+h 奶茶   H 大餐   a 浓咖啡(攻+2)   d 劳保护具(防+2)   l 便当零食(HP上限+50)
+y/b/r 门禁卡(黄/蓝/红)   E 装备
+```
+怪/Boss/待营救同伴不进 grid，在 entities 列表按坐标放置。
+
+### 10.3 渲染（tileset 精灵，TiledMap 不可用）
+
+- **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3 → 48px，13×13=624px。
+- 新工具 `tools/export-tiles.mjs` 复用 export-sprites 的纯 Node PNG 编码器（crc32/chunk/encodePNG）生成图素图集，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。
+- 渲染为 Sprite 节点铺网格容器，**脏标记增量更新**（只重绘变化的格，避免每帧全量）。角色（熊/怪/Boss）用现有精灵管线，16×16 scale 3 与图素对齐。
+- Background AMBIENT 氛围复用 biomes 倒序映射，作地图背景。
+- 加载路径 `tiles/${name}/spriteFrame` 子资产（同精灵坑）；Sprite 先 sizeMode=CUSTOM 再赋 spriteFrame。
+- **主角形象分层合成**：主角节点下叠 3 个 Sprite 子节点（身体层 fur baked / 发型层透明 overlay / 性别细节层），按 `appearance{gender,fur,hair}` 选对应 spriteFrame；换装只换子节点 spriteFrame，不重建节点。身体 8 + 发型 8 + 性别 2 = 18 张 PNG（`assets/resources/sprites/hero/`），同精灵 meta 规格。**不用 Sprite.color 调色**（multiply tint 不能黑变白），毛色 baked 进身体 PNG。
+
+### 10.4 输入（全新实现）
+
+现状只有 TOUCH_END 点击，无移动输入。魔塔需：
+- 屏幕方向键（右面板底部 D-pad，4 按钮）
+- 地图滑动（TOUCH_START/END 算主方向）
+- 桌面方向键/WASD（input.on KEY_DOWN）
+- 点怪 → 战斗预览卡（不结算）；点相邻地板格 → 移动；撞怪（移动进入）→ 结算
+- **技能按钮**（右面板：主角默认技能 + 已收集同伴主动技能），撞怪前点选叠加，耗气力，预览实时刷新；**无角色切换**（移动的是主角，同伴被动常驻）
+
+### 10.5 布局（1280×720，中心原点）
+
+| 区块 | 尺寸 | 位置 |
+|---|---|---|
+| topbar | 1280×48 | y=336（标题/楼层/门禁卡/静音） |
+| mapFrame | 660×660 | (-310,-24)，内含 624×624 网格 |
+| panel | 560×672 | (360,-24)：主角属性 HP 条·攻·防·气力条·等级 / 同伴与技能行 / 战斗预览卡 / 背包装备·奶茶·补给 / 楼层目标 / D-pad |
+
+弹窗复用 UiKit（dialogue/modal/toast/nameInput）。战斗预览卡显示「预计损失 X / 可战胜·不可战胜」，含已选技能修正。
+
+### 10.6 战斗 core（确定性 + 技能可选修正）
+
+`resolveCombat(stats, enemy, skills?:SkillDef[]) -> { canWin, loss, turns, qiCost }`：逐回合整数模拟（处理先攻/连击/吸血/坚固叠加），无 rng。普通怪可用闭式公式（DESIGN 4.1），特殊怪走模拟。
+
+技能修正（确定性，撞怪前可选，校验 `qiCost <= stats.qi`）：
+- `damage` → myDmg + power（turns 减少）
+- `pierce` → 怪防 − power（myDmg 增加）
+- `shield` → loss − power（min 0）
+- `heal` → 战后 HP + power（提高可战胜阈值，预览按修正后 HP 判 canWin）
+
+`canWin = myDmg>0 && loss<有效HP`。移动撞怪前调预览，canWin 才结算扣 HP、扣气力、怪消失。**每移动一格 qi+1（上限 qiMax）**，在移动结算里恢复。
+
+### 10.7 测试（阶段 1 重写）
+
+新增 core 魔塔测试：战斗数学（普通+4 特殊+blocked）、**技能四型修正与气力不足拒绝**、**气力随移动恢复与上限**、移动/碰撞、门禁卡/门消耗、推箱、传送带滑行、荆棘/chaos 免疫、幻象/川宝、密码门/幻幻、**同伴未收集时被动不可用（进度门）**、**等级经验成长与装备加成叠加**、存档往返、**F10 自动求解器（BFS/贪心模拟通关验证可解）**。旧 battle/growth 测试随放置 core 废弃移除；music 9 测试保留；sprites 测试组扩展覆盖 10 新 Boss + tileset。
+
+### 10.8 复用 / 废弃 / 重新引入（代码层）
+
+**复用**：core/rng、core/music、core/save 取名链路（customName/nameFor）、platform/storage、Ui.ts（token/工厂/UiKit）、Background.ts AMBIENT、AudioMgr、export-sprites PNG 编码器、check-cocos/audit-build/sync-cocos、tests 框架、微信构建链路。
+**废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环、preview（已冻结）、小k/绿绿数据与精灵占用。
+**重新引入（魔塔新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
+**新增**：core/tower.ts（规则）、core/floor.ts（楼层状态）、core/progress.ts（等级/装备/气力/技能）、data/floors.json、data/companions.json、data/equips.json、tools/export-tiles.mjs、**主角精灵（新增，默认名 super bear）+ 形象自定义分层资产 18 张（身体 8/发型 8/性别 2）+ appearance 数据与「形象」面板**、10 Boss 精灵、MapView.ts、TowerManager.ts（替换 GameManager 主循环）、移动输入。
+
+### 10.9 红线继承
+
+魔塔新代码全部继承 Cocos 3.8.8 红线（AGENTS.md）：禁数组展开/ES2019+ 内置、landscape+运行时 SHOW_ALL、Sprite sizeMode 先 CUSTOM、/spriteFrame 子资产路径、Graphics y 向上、assets 禁 .d.ts、改 core/data 必 sync:cocos、验证门 check:cocos+typecheck+测试+build→微信构建→audit:build→DevTools→真机。tileset 与 Boss 精灵走 export-sprites 同一管线与 meta 规格。

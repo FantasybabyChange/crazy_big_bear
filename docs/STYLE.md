@@ -26,6 +26,57 @@
 - **scale 取舍已实测**：scale=3（48px 熊、12px 留白）在 432 放大图更清爽，但按真实显示尺寸 64/48 降采样对比后，scale=4 的四熊仍可辨且更醒目，scale=3 退化成「大片黄底+四个小点」。故定 scale=4，接受边缘紧凑。对比脚本 `dist/icon-compare.mjs`（dist 被 gitignore，需要时重写）。
 - 改精灵后重跑 `npm run icon`；头像不入 bear_cocos/assets（避免占微信主包与 meta 负担）。
 
+## 魔塔图素与 Boss 精灵规格（第五轮转向 + 第六轮主角/同伴细化，待实施）
+
+**图素 tileset**（`tools/export-tiles.mjs` 复用 export-sprites 的纯 Node PNG 编码器，输出 `assets/resources/tiles/`）：
+- 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3 → 48px；13×13 网格 = 624×624。
+- meta 同精灵规格：`nearest` + `trimType:none` + `packable:false`，加载 `tiles/${name}/spriteFrame` 子资产路径。
+- 图素清单（约 28-32）：墙/地板/黄门/蓝门/红门/密码门/幻象墙/裂纹墙/楼梯下/楼梯上/荆棘/隐藏陷阱/重箱/开关/联动门/传送带×4向/泥沼/奶茶/大餐/浓咖啡/劳保护具/便当零食/黄门禁卡/蓝门禁卡/红门禁卡/装备。
+- 新颜色先入下方「魔塔图素 token」表再进代码。
+
+**Boss 精灵**（10 个全新，扩展 export-sprites 的 SPRITES 字符画表）：
+- 16×16 字符图 + 调色板，与现有 12 精灵同规格同管线；过 tests sprites 组（16 行×16 字符、字符在调色板内）。
+- 10 Boss：金牌主管/蜂后HR/加班狂魔/绩效荆棘王/需求沼泽怪/部门总监/卡纸打印机精/八卦茶水间长/无限会议狂/血汗工厂主。形象走职场讽刺荒诞混搭（领导特征 + 工厂元素），具体像素稿阶段 4 逐一定。
+- 杂兵复用现有 5 精灵（wolf/boar/bat/blackbear/wolfking）改职场名。
+
+**主角与同伴精灵（第六轮）**：
+- **主角熊**：独立化身，默认名「super bear」。**形象新增精灵 + 可自定义**（用户拍板，不复用 black/polar）：16×16 字符图 + 调色板，走 export-sprites 同一管线与 meta 规格（nearest + trimType none + packable false + /spriteFrame 子资产路径），过 tests sprites 组；scale 3 与图素对齐。像素稿阶段 2 定。形象方向：贴合「super bear」名号与血汗工厂逃生主题（荒诞混搭，可带工装/安全帽/工牌元素）。
+- **主角形象自定义（分层合成，只主角）**：性别 2 × 毛色 8 × 发型 8 = 128 组合。
+  - **性别（2）**：男（粗眉/无睫毛/轮廓方正）、女（睫毛 1-2px/可选腮红/轮廓略圆），靠眼部像素细节区分。
+  - **毛色（8，全复用现有熊色板 token，不引入新颜色）**：棕 #8B5A2B(brown) / 黑 #2E2A28(black) / 白 #E8F0F2(polar) / 奶油 #F2EFE6(panda) / 深棕 #4A3222(sun) / 灰棕 #3B332C(sloth) / 眼镜棕 #4A3A2A(spectacled) / 金 #C9A227(gold，super bear 专属)。
+  - **发型/头毛（8）**：平头 / 呆毛 / 短刺 / 中分 / 长发 / 丸子头 / 卷毛 / 莫西干。发型 overlay 用深一档中性色（ink/wood-dark）适配任何毛色。
+  - **分层资产（18 张 16×16 PNG）**：身体层（毛色 baked，8 张）+ 发型层（透明底 overlay，8 张）+ 性别细节层（2 张），运行时叠 3 个 Sprite 节点。**Cocos Sprite.color 是 multiply tint，不能黑毛变白毛，故每毛色 baked 一张身体**，靠分层而非调色。包体 +~4KB。
+  - 四同伴**不可自定义**（固定角色形象）。
+- **四同伴**：chaos→brown / 强熊→panda / 川宝→sun / 幻幻→sloth，精灵已存在直接复用。同伴**不上网格移动**，只在右面板同伴行与营救点 entities 显示。
+- **小k/绿绿删除**：`spectacled`/`polar` 精灵释放（polar 可作主角，spectacled 留后续章节）。
+- 技能图标（若需）：主角奋力一击 / chaos 背锅护盾 / 强熊 下午茶回血 / 川宝 需求三连 / 幻幻 精准甩锅，16×16 同管线，阶段 3 定稿。
+
+### 魔塔图素 token（新颜色先入本表）
+
+| token | 值 | 用途 |
+|---|---|---|
+| tile-floor | #3A4A3E | 地板（biome 地面 field 色微调，逐层可覆写） |
+| tile-wall | #2A1F12 | 墙（复用 wood-dark） |
+| tile-door-y | #C9A227 | 黄门（复用 gold） |
+| tile-door-b | #7FB3D5 | 蓝门（复用 blue） |
+| tile-door-r | #EF5350 | 红门（复用 red） |
+| tile-tech | #3A5A6B | 密码门（复用 office-screen） |
+| tile-thorn | #7A6A7A | 荆棘（复用 thorns 地面 edge） |
+| tile-conveyor | #4A4E52 | 传送带（复用 office-conveyor） |
+| tile-swamp | #3E5A4A | 泥沼（复用 swamp 水色） |
+| tile-coffee | #5A3A22 | 浓咖啡/功能饮料（攻+2，复用 office-coffee；图素叠 red 攻标记保可读） |
+| tile-armor | #8A8F94 | 劳保护具/安全帽（防+2，复用 office-partition；图素叠 blue 防标记） |
+| tile-lunch | #7DCE82 | 便当/零食（HP上限+50，复用 green） |
+| tile-tea | #D2B48C | 奶茶/快乐水（HP+100，新 token 奶茶 tan） |
+| tile-meal | #E8912A | 大餐/下午茶（HP+300，复用 sun 胸橙斑） |
+| tile-card-y | #C9A227 | 黄门禁卡（复用 gold，与黄门同色表对应） |
+| tile-card-b | #7FB3D5 | 蓝门禁卡（复用 blue） |
+| tile-card-r | #EF5350 | 红门禁卡（复用 red） |
+| tile-equip | #F2F5E8 | 装备拾取（复用 office-light） |
+| tile-stairs | #F5C542 | 楼梯（复用 gold-hi） |
+
+地板/墙基色逐层可按 biome 色板覆写（复用现有 10 biome 地面 edge/field），保持楼层氛围辨识。机关/道具/门用固定 token 保证全局可读一致。**第六轮宝石→职场续命补给**：原 tile-gem-atk/def/hp 由 tile-coffee/tile-armor/tile-lunch 取代，tile-potion 拆为 tile-tea/tile-meal，钥匙改门禁卡 tile-card-*。
+
 ## UI 色板 token
 
 | token | 值 | 用途 |
@@ -46,6 +97,7 @@
 | text-dim | #A8B8A0 | 次要文字 |
 | green | #7DCE82 | 战力/治疗 |
 | blue | #7FB3D5 | 护盾 |
+| qi | #7FB3D5 | 气力条/技能可用（复用 blue，第六轮新增语义） |
 | orange | #FF8C00 | 暴击飘字 |
 | red | #EF5350 | 低血条 |
 
@@ -137,7 +189,9 @@ Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位*
 
 不用 emoji；状态用文字（已完成/待验证）。
 
-**第一章调性（2026-12-03 转向）**：职场讽刺黑色幽默，表面温馨底下荒诞。熊性格保留（chaos 憨厚老实、川宝暴躁、强熊温柔、幻幻慢吞吞精准、小k 元气、绿绿冷面），但身份换成工种，吐槽点来自职场现实（背锅/需求三连/画饼/甩锅/删库跑路/PUA/福报）。
+**第一章调性（2026-12-03 转向）**：职场讽刺黑色幽默，表面温馨底下荒诞。身份换成工种，吐槽点来自职场现实（背锅/需求三连/画饼/甩锅/删库跑路/PUA/福报）。
+
+**主角与同伴性格（第六轮更新）**：主角「super bear」（默认名，可自定义 ≤8 字）是玩家化身，要逃出血汗工厂，性格待定稿（推荐：被 996 逼到临界点、算得清账才肯走的老实狠人；名号「super bear」与牛马处境形成荒诞反差）。四同伴是同事：chaos 血厚敦实、强熊 稳定老实、川宝 机智变化多（旧「暴躁」改）、幻幻 沉迷做梦技术好（旧「摸鱼老油条」改）。**小k/绿绿删除**。同伴性格绑定探索被动（chaos 硬闯/强熊 稳推/川宝 识破/幻幻 解码）与主动技能（背锅护盾/下午茶回血/需求三连/精准甩锅），见 DESIGN.md 4.2-4.3。
 
 禁止：说教、真·丧、影射真实公司或人物。梗要落在处境上，不落在具体企业上。
 
