@@ -23,6 +23,7 @@ import {
   conveyorDir,
   emptyFloorState,
   entityAt,
+  exploreAround,
   findTile,
   floorOf,
   has,
@@ -43,6 +44,7 @@ import {
   hasPassive,
   passiveOwner,
   regenQi,
+  visionRadius,
 } from './progress';
 import { cloneSave } from './tower-save';
 
@@ -311,6 +313,15 @@ function descend(
   return true;
 }
 
+export function exploreCurrent(save: TowerSaveData, data: TowerGameData): void {
+  const f = floorOf(data, save.floor);
+  if (!f) return;
+  const key = String(f.id);
+  const st = save.floors[key] ?? emptyFloorState();
+  save.floors[key] = st;
+  exploreAround(f, st, save.pos, visionRadius(save, data));
+}
+
 export function step(
   save: TowerSaveData,
   data: TowerGameData,
@@ -343,6 +354,7 @@ export function step(
       events.push({ type: 'move', to: target });
       applyCell(next, data, floor, st, tx, ty, events);
       regenQi(next, data);
+      exploreCurrent(next, data);
       return { save: next, events, moved: true, block: null, dead: next.hp <= 0 };
     }
     if (ent.enemy) {
@@ -366,6 +378,7 @@ export function step(
       events.push({ type: 'move', to: target });
       applyCell(next, data, floor, st, tx, ty, events);
       regenQi(next, data);
+      exploreCurrent(next, data);
       return { save: next, events, moved: true, block: null, dead: next.hp <= 0 };
     }
   }
@@ -416,11 +429,13 @@ export function step(
     if (!bossDefeated(floor, st)) return fail({ reason: 'bossAlive' });
     if (descend(next, data, floor, floor.id - 1, events)) {
       regenQi(next, data);
+      exploreCurrent(next, data);
       return { save: next, events, moved: true, block: null, dead: false };
     }
   } else if (tile === 'stairsUp') {
     if (descend(next, data, floor, floor.id + 1, events)) {
       regenQi(next, data);
+      exploreCurrent(next, data);
       return { save: next, events, moved: true, block: null, dead: false };
     }
   }
@@ -430,6 +445,7 @@ export function step(
   applyCell(next, data, floor, st, tx, ty, events);
   if (tile === 'conveyor' || tile === 'swamp') runSlide(next, data, floor, st, dir, events);
   regenQi(next, data);
+  exploreCurrent(next, data);
   if (next.hp <= 0) {
     next.hp = 0;
     events.push({ type: 'dead' });

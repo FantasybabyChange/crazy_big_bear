@@ -300,7 +300,7 @@ Chapter {
 
 ### 4.1 核心规则
 
-**网格**：每层 13×13 格，四方向逐格移动。撞墙/门/怪/道具/楼梯各有判定。
+**网格**：每层尺寸可变（**第七轮起摄像机跟随 + 战争迷雾**，视口固定 26×15 格 = 1248×720，F10 已 31×23；详见 4.10），四方向逐格移动。撞墙/门/怪/道具/楼梯各有判定。
 
 **战斗（撞怪即结算，无随机，技能可选修正）**：
 ```
@@ -381,7 +381,7 @@ Chapter {
 
 | 层 | biome | 场景 | 独特玩法 | Boss | 同伴收集 |
 |---|---|---|---|---|---|
-| F10 | golden | 顶层金色会议室 | 教学：移动/首战/门禁卡/续命补给 | 金牌主管 | 开局 chaos |
+| F10 | golden | 顶层金色会议室 | 正式首层：移动/首战/门禁卡/续命补给/迷雾探索（**31×23 已落地**） | 金牌主管 | 开局 chaos |
 | F9 | hive | 格子间矩阵 | 多门门禁卡管理迷宫 | 蜂后HR | 营救强熊 |
 | F8 | cliff | 加班悬崖 | 单向路径 + 推箱（强熊） | 加班狂魔 | — |
 | F7 | thorns | 绩效荆棘岭 | 荆棘伤害格路线规划（chaos） | 绩效荆棘王 | — |
@@ -391,6 +391,8 @@ Chapter {
 | F3 | river | 茶水间 | 传送带强制移动（固定箭头，纯移动谜题） | 八卦茶水间长 | — |
 | F2 | thicket | 会议室迷宫 | 幻象墙（川宝）+ 开关联动门 | 无限会议狂 | — |
 | F1 | forest | 大门/工位区 | 全机制综合 + 最终 Boss | 血汗工厂主 | 4 同伴集齐 |
+
+**F11 教学层（第七轮新增，待下一轮落地）**：置于 F10 之上，小地图、**无迷雾**、`tutorial:true`，专教 HP/气力/技能/目标；结束后直接下行进 F10，**可跳过**。`START_FLOOR` 将由 10 改 11。详见 4.10。
 
 ### 4.6 Boss 与敌人
 
@@ -466,22 +468,43 @@ Chapter {
 
 **重新引入（魔塔新实现，非复用旧放置代码）**：装备 3 槽位（武器/防具/饰品）、等级与经验成长。
 
-**新增**：主角熊（独立化身，默认名 super bear，**分层精灵 18 张已出**）、四同伴收集与技能系统（core 已落地，技能按钮 UI 待第二轮）、气力经济（core 已落地）、10 Boss 精灵（**F10 boss10 已出**，其余 9 待阶段 4）、tileset 图集（**29 图素已出**，legend 阶段 1 定稿）、FloorDef/TileDef 数据模型（已落地）、魔塔 core 规则（确定性预算+技能修正，已落地）、移动输入（**MapView/MoveInput 已落地**）、逐层存档（已落地）、魔塔布局（**第一轮最简 HUD 已落地**，完整面板待第二轮）。
+**新增**：主角熊（独立化身，默认名 super bear，**分层精灵 18 张已出**）、四同伴收集与技能系统（core 已落地，**技能按钮 UI 第二轮已落地**）、气力经济（core 已落地）、10 Boss 精灵（**F10 boss10 已出**，其余 9 待阶段 4）、tileset 图集（**29 图素已出**，legend 阶段 1 定稿）、FloorDef/TileDef 数据模型（已落地）、魔塔 core 规则（确定性预算+技能修正，已落地）、移动输入（**MapView/MoveInput 已落地**）、逐层存档（已落地，**第二轮升 v4**）、魔塔布局（**第二轮全屏地图 + 覆盖 HUD + 6 弹窗已落地**）、**战争迷雾与摄像机跟随（第二轮已落地，见 4.10）**、**F11 教学层与「形象」面板（待下一轮）**。
 
-### 4.10 开放问题（魔塔轴）
+### 4.10 探索与呈现（2026-12-03 第七轮，用户截图反馈驱动，已定并落地）
 
-- 主角精灵像素稿（**已出**：分层 18 张，身体 8/发型 8/性别 2，入 STYLE；默认名 super bear 已定；「形象」面板待视图第二轮）
+**触发**：用户在 Cocos 跑起来后反馈「作为横屏 这个布局 画面太少, 游戏没有什么难度, 地图可以再大一些 并且有战争迷雾,在移动中探索地图」+「教学层可以多加一层,普通教学结束后直接去下一层开始游戏,教学层可以跳过…当前菜单过大，可以参考大多横屏游戏怎么调出装备属性栏,操作说明栏等. 游戏画面需要大,这样沉浸感好。」
+
+**七项决策（question 锁定）**：
+
+1. **地图规模**：摄像机跟随 + 超大地图（**非一屏看全**）。视口固定 **26×15 格 = 1248×720**，地图本体可大于视口。F10 已从 13×13 扩到 **31×23 = 713 格**；F9–F1 尺寸递增 27×21→31×23（阶段 4）。
+2. **迷雾规则**：**探索过永久全亮** —— 未探索纯黑，看过就永久点亮，**无暗化三态**。理由：保住魔塔「算清楚再走」的核心体验，已看过的区域必须能反复核算预算。
+3. **视野随成长扩大**：`半径 = 2 + floor(等级/5) + (有川宝「识破」被动 ? 2 : 0)` → lv1=2、lv5=3、lv10=4、lv20=6，带川宝再 +2。**方形 Chebyshev 距离，第一版不做视线遮挡**（有意简化，墙后也点亮；后续可升级）。
+4. **难度来源**：**探索风险为主**（迷雾 + 大地图 + 机关 + 补给分散），**战斗数值预算保持宽松**（不靠堆怪攻怪防制造难度）。
+5. **HUD 形态**：**全屏地图 + 覆盖 HUD**。左上角色 HUD（名/Lv/攻/防/HP 条/气力条/楼层目标）、右上楼层+门禁卡+菜单、左下 D-pad、右下技能排、底部事件播报。**装备/背包/同伴/操作说明/形象/重开全走弹窗**，取消第一轮常驻右面板 560×672 与 topbar。
+6. **本轮范围**：**分两步，先验画面** —— 布局重构 + 摄像机跟随 + 战争迷雾 + F10 扩到 31×23 + 技能按钮常驻。**F11 教学层 / 跳过教学 / 形象面板留下一轮**。
+7. **陷阱免疫**：用户答「先不管这些,后面设计」→ **保持原设计**（chaos 的 brute 同时免疫荆棘+陷阱），本轮不改。**已知平衡漏洞**：chaos 开局即在队 → 全章陷阱/荆棘无威胁，后续需处理（候选：brute 只免荆棘不免陷阱 / 陷阱改扣气力或强制位移 / chaos 改为 F7 才收集）。
+
+**教学层规划（下一轮落地）**：新增 **F11 教学层**，小地图、**无迷雾**、`FloorDef.tutorial:true`，专教「怎么增强 HP / 怎么增加气力 / 怎么使用技能 / 本层目标」；普通教学结束后直接下行进入 F10 开始正式游戏；**教学层可跳过**。`START_FLOOR` 10→11（天然契合下行）。技术注意：`bossDefeated` 对空 bossId 恒 false 会永久封锁楼梯 → step 里必须 `if (!floor.tutorial && !bossDefeated(...))`。
+
+**F10 新布局要点（31×23，已落地 data/floors.json）**：出生 (1,1)；row10 全通是左右连通主通道；row11 全墙只留黄门 (15,11) 与幻象 (20,11) → **黄门仍是上下半层唯一通道**；Boss 金牌主管 (15,19) 独占楼梯口袋（rows19-21 cols13-17 围墙、顶部 (15,18) 开口），楼梯下 (15,21)；补给分散四角（咖啡 (2,2)(8,8)、护具 (24,18)、奶茶 (14,2)(2,19)(26,14)、黄卡 (26,3)）；联动门房 cols24-28 rows13-15 需踩 (3,14) 开关；泥沼 (10-12,14)、传送带 (16-17,15)。**补给种类数量与实体数值全部与旧 F10 一致，预算数学不变**（裸装 loss368 不可胜 → 咖啡×2+护具×1 后 loss182 可胜）。
+
+### 4.11 开放问题（魔塔轴）
+
+- 主角精灵像素稿（**已出**：分层 18 张，身体 8/发型 8/性别 2，入 STYLE；默认名 super bear 已定；「形象」面板 128 组合**待下一轮**）
 - 同伴收集点具体格位与营救剧情文案（阶段 3/4）
-- 各层具体 13×13 网格布局（**F10 教学层已落地** data/floors.json，阶段 4 逐层设计 F9–F1）
+- 各层具体网格布局（**F10 已重做 31×23 落地** data/floors.json；**F11 教学层待下一轮**；F9–F1 阶段 4 逐层设计，尺寸递增 27×21→31×23）
 - Boss 数值与特殊能力分配精调（**F10 金牌主管已求解器验证 + 精灵已出**，F9–F1 阶段 4/5）
-- 技能 X 值与气力经济精调、装备池具体件数与数值（**初稿已落地**：5 技能 + 6 装备，阶段 3/5 精调扩充；技能按钮 UI 待视图第二轮）
+- 技能 X 值与气力经济精调、装备池具体件数与数值（**初稿已落地**：5 技能 + 6 装备，**技能按钮 UI 第二轮已落地**，阶段 3/5 精调扩充）
 - tileset 逐图素像素稿（**29 图素已出**入 STYLE；逐 biome 地板覆写延后阶段 4，biome 氛围方案待定——图素全不透明会遮住 Background）
+- **陷阱/荆棘免疫漏洞**（chaos 常驻 brute 使全章陷阱无威胁，用户「先不管,后面设计」，见 4.10 第 7 项候选解法）
+- **视线遮挡是否升级**（当前方形视野无遮挡，墙后也点亮；第一版有意简化）
 - 主线长线悬念在魔塔语境下重议（逃生框架保留）
 - 已发布放置版体验版的长期定位（用户已选保持不动，魔塔版可玩前暂停微信上传）
 
 ## 讨论记录
 
-- 2026-12-03 阶段 2 视图第一轮实施（F10 在 Cocos 里可走格子）：新增 core/tile-art.ts（字符→图素文件单一真源，TILE_FILES 26 + CONVEYOR_FILES 4 + tileFile）、view/MapView.ts（CELL=48 三层容器 + 脏标记增量 + 实体节点池 + 主角 body→hair→gender 分层）、view/MoveInput.ts（D-pad/滑动 20px 阈值/方向键 WASD/点相邻格）、game/TowerManager.ts（最小驱动：SHOW_ALL + 加载 4 JSON/29 图素/18 主角层/entity 精灵/audio + 存档 + 最简 HUD + step 结算 + 事件末 4 行播报 + 点怪 toast 预览 + 重开本档）。场景入口切换用「保留禁用」：GameRoot `_components=[6,7,20]`，GameManager `_enabled:false`、TowerManager `_enabled:true`；check:cocos **只增不减**（新增 4 条断言 + TowerManager SHOW_ALL 正则 + 第 6 组改解析 tile-art 去硬编码 + TileType 覆盖校验）。tests/tower.test.ts +7（tile-art 视觉映射）→ 魔塔 68 / 全库 **109 全绿**；sync:cocos copied=2、assets:cocos created=3、typecheck 干净、check:cocos ALL PASSED（136 metas / assets **1678KB** / code 164KB）、build **60.8kb 未变**（preview 冻结）。**有意偏离 8 条**：入口保留禁用 / tile-art 放 core / 陷阱视觉自己判不改 tileAt 语义 / 实体节点池 / Background 氛围延后（图素全不透明会遮背景）/ 点怪只 toast 预览 / 本轮 step 不传 skills / F9 数据缺失楼梯只进入不切层。已回写 TECH §10.3/10.4/10.5/10.7/10.8/10.12 + DECISIONS 13 条 + PORTING 包体 + 本文件 4.9/4.10。**下一步**：微信构建（GUI 重填真实 AppID）→ audit:build → DevTools 跑真实产物 → 真机验收；然后视图第二轮（完整 HUD/技能按钮/战斗预览卡/形象面板/背包手动使用/剧情接线）。
+- 2026-12-03 第七轮 + 阶段 2 视图第二轮实施（全屏地图 + 战争迷雾，用户截图反馈驱动）：用户反馈「横屏画面太少、游戏没难度、地图要更大、要战争迷雾在移动中探索」+「教学层多加一层可跳过、菜单过大改弹窗、画面要大沉浸感好」。6 个 question 锁定七项决策（见 4.10）：摄像机跟随超大地图 / 迷雾**探索过永久全亮无暗化三态** / 视野随成长扩大（2+floor(lv/5)+川宝2）/ 难度靠**探索风险**而非战斗数值 / **全屏地图+覆盖 HUD**（装备背包同伴说明形象重开全走弹窗）/ 本轮**分两步先验画面** / 陷阱免疫「先不管后面设计」。**本轮落地**：core 迷雾层 5 文件（FloorState.explored + isExplored/exploreAround/exploreCurrent + visionRadius + VISION_BASE/PER_LEVELS/DETECT_BONUS，**存档 v3→v4**，exploreCurrent 在 rescue/combat/stairsDown/stairsUp/move 5 处调用）；**F10 重做 31×23=713 格**（无 tsx → 纯 JS 生成器 `dist/gen-f10.mjs` 程序化建网格 + 行宽断言，靠 solver 测试验可解性，一次通过；补给种类数量与实体数值全保留，预算数学不变）；solver `seen` 改 Record（O(1)）+ maxNodes 600→3000；**MapView 重写**（world 容器 + 摄像机整格吸附 clamp + **迷雾/视口双剔除**，无 Mask 时视口外格会溢出到 HUD 故必须剔除）；**TowerManager 重写**（mapView 1248×720 + hudL 320×132/hudR 300×96 opacity 215 + mkBar HP/气力条 anchorX=0 不用 Graphics + 左下 D-pad + 右下技能排 88×52 选中 goldHi + msgLb 末 3 行 + showMenu/showEquip/showInventory/showCompanions/showHelp/showCombatPreview 6 弹窗 + bestSkillCombo 推荐 + 进攻按钮仅相邻）；**MoveInput 加 `clickedThisFrame()` 守卫**（HUD 浮在地图上会双击穿）。tests +7（tower-fog）+ 5 个测试改直接设 save.pos 抗布局变更 → 魔塔 **75** / 全库 **116 全绿**；check:cocos **新增第 7 组 24 条断言（只增不减）**；sync:cocos copied=7、typecheck 干净、check:cocos ALL PASSED（136 metas / assets **1690KB** / data 15 / code 175）、build **60.8kb 未变**（preview 冻结）。**cc.d.ts 桩本轮无需补**（Node/Sprite/anchorX/UIOpacity/Color/Button 全已有）；**无新建组件文件故无需 assets:cocos**。**有意偏离 8 条**：方形视野无视线遮挡 / 视口剔除代替 Mask / 迷雾与视口外共用 'hidden' key / 26 偶数致主角水平偏中心 +0.5 CELL（换整格吸附像素锐利）/ 存档 v4 不做 v3 迁移（魔塔档未发布）/ F10 生成器放 dist 而非 tools / **陷阱免疫漏洞本轮不改**（chaos 常驻 brute 使全章陷阱无威胁，已告知用户）/ F9 数据缺失楼梯只进入不切层。已回写 TECH §10.1/10.3/10.4/10.5/10.7/10.8/10.13 + DECISIONS + STYLE 图素与 UI 规格 + PORTING 包体与存档体积 + 本文件 4.5/4.9/4.10/4.11。**下一轮**：F11 教学层（tutorial 标志绕过 bossDefeated 楼梯封锁、START_FLOOR=11、需 atF10() 测试 helper）+ 跳过教学 + 形象面板 128 组合 + 剧情接线；再之后微信构建（GUI 重填真实 AppID）→ audit:build → DevTools → 真机。
+- 2026-12-03 阶段 2 视图第一轮实施（F10 在 Cocos 里可走格子）：新增 core/tile-art.ts（字符→图素文件单一真源，TILE_FILES 26 + CONVEYOR_FILES 4 + tileFile）、view/MapView.ts（CELL=48 三层容器 + 脏标记增量 + 实体节点池 + 主角 body→hair→gender 分层）、view/MoveInput.ts（D-pad/滑动 20px 阈值/方向键 WASD/点相邻格）、game/TowerManager.ts（最小驱动：SHOW_ALL + 加载 4 JSON/29 图素/18 主角层/entity 精灵/audio + 存档 + 最简 HUD + step 结算 + 事件末 4 行播报 + 点怪 toast 预览 + 重开本档）。场景入口切换用「保留禁用」：GameRoot `_components=[6,7,20]`，GameManager `_enabled:false`、TowerManager `_enabled:true`；check:cocos **只增不减**（新增 4 条断言 + TowerManager SHOW_ALL 正则 + 第 6 组改解析 tile-art 去硬编码 + TileType 覆盖校验）。tests/tower.test.ts +7（tile-art 视觉映射）→ 魔塔 68 / 全库 **109 全绿**；sync:cocos copied=2、assets:cocos created=3、typecheck 干净、check:cocos ALL PASSED（136 metas / assets **1678KB** / code 164KB）、build **60.8kb 未变**（preview 冻结）。**有意偏离 8 条**：入口保留禁用 / tile-art 放 core / 陷阱视觉自己判不改 tileAt 语义 / 实体节点池 / Background 氛围延后（图素全不透明会遮背景）/ 点怪只 toast 预览 / 本轮 step 不传 skills / F9 数据缺失楼梯只进入不切层。已回写 TECH §10.3/10.4/10.5/10.7/10.8/10.12 + DECISIONS 13 条 + PORTING 包体 + 本文件 4.9/4.10。**下一步**：微信构建（GUI 重填真实 AppID）→ audit:build → DevTools 跑真实产物 → 真机验收；然后视图第二轮（完整 HUD/技能按钮/战斗预览卡/形象面板/背包手动使用/剧情接线）。**第二轮的布局/迷雾/技能/弹窗部分已完成，见上一条；形象面板与剧情接线仍待做。**
 - 2026-12-03 阶段 2 美术实施（29 图素 + 18 主角层 + boss10，共 60 PNG 全 16×16）：新增 tools/png-meta.mjs（共享 PNG 编码器 + image meta 生成保留既有 uuid + validateArt + 翻转/旋转）、tools/art/tiles.mjs、tools/art/hero.mjs、export-tiles.mjs、export-hero.mjs；export-sprites 改为写 PNG+meta（原先只写 PNG 会造无 meta 孤儿）并追加 boss10。npm scripts tiles:cocos / hero:cocos / sprites:cocos。图素全不透明自包含（道具/机关带地板底色），幻象墙与墙同图、trap.png 是揭示后样子；传送带四向/楼梯上下由翻转旋转派生。主角毛色 baked 进身体 PNG（Sprite.color 是 multiply tint 不能黑变白），发型高光改 office-partition 灰小面积点缀（原全宽白边像头带、发块压眼，目视验收后修正），发块 row3/眉 row5/眼 row6。色值全复用 STYLE token 无新色。check:cocos ALL PASSED（132 metas / assets 1655KB）。**已提交 `0874b46`（用户拍板只提交不 push，未推送）**。地板逐 biome 覆写延后阶段 4。已回写 TECH §10.11 + DECISIONS + STYLE + PORTING。
 - 2026-12-03 阶段 1 实施（core 魔塔规则 + 单测 + F10 求解器）：新增 core/tower-types、floor、progress、tower-save、tower、solver 六文件 + loader.buildTowerData，data/hero、companions、equips、floors 四 json，tests/tower.test.ts 61 测试（combat 17 / progress 8 / move 10 / mechanism 14 / save 6 / solver 5）。放置 core 与 preview 零改动。验证门全绿：102 测试 / typecheck / sync:cocos / check:cocos ALL PASSED / build 60.8kb 未变。实施偏离 8 条与成长公式、技能数值、装备池、F10 布局、预算复核已回写 TECH §10.10 与 DECISIONS。修掉草案 legend 字符冲突（门 1/2/3、传送带 U/D/L/R）、F10 grid 门位 off-by-one、重箱二次推动陈旧映射、canon 名被 ≤8 截断四处 bug。下一步阶段 2：export-tiles 最小图素集 + 主角分层 18 张 + F10 Boss 精灵 → MapView/TowerManager/移动输入 → 微信构建 + audit:build + DevTools + 真机验收。
 - 2026-12-03 第六轮（主角/同伴模型细化，用户主导）：用户提出小k/绿绿去掉；默认玩法是一只熊=主角，要逃出血汗工厂；四只默认熊（chaos/川宝/强熊/幻幻）是同事/同伴，只提供能力和帮助、不提供默认属性；属性是主角自己的，可通过升级/装备增加；气力用来释放技能，主角有默认技能，不同熊提供不同技能；默认只有一只熊同伴，后续随剧情推动收集所有熊帮助主角完成第一章。问答确认六项：独立新主角+四同伴 / 第一章集齐四只熊（开局 1 只）/ 升级+装备+气力（推翻第五轮砍装备）/ 主动技能耗气力+保留探索被动 / 确定性预算+技能可选修正 / 等级+装备+补给三来源且气力随移动恢复。用户追加「宝石设定与加班逃离关联不大，换个设定替换」→ 确认改为**职场续命补给**（浓咖啡/劳保护具/便当零食），药水改奶茶/大餐，钥匙改门禁卡。连带影响：绿绿「静滞」克制取消，传送带/泥沼改纯移动谜题；同伴收集顺序对齐楼层机关需求（chaos 开局 / 强熊 F9 / 幻幻 F6 / 川宝 F5）。**主角定稿（用户拍板）：默认名「super bear」，形象新增精灵**（走 export-sprites 管线，不复用 black/polar）。沉淀：第 4 节重写为主角+同伴模型（4.1–4.10）、GDD/TECH §10/DECISIONS/STYLE/PORTING/AGENTS 同步。

@@ -68,7 +68,21 @@ export function addOnce(list: string[], k: string): void {
 }
 
 export function emptyFloorState(): FloorState {
-  return { defeated: [], picked: [], opened: [], broken: [], revealed: [], pushed: {} };
+  return { defeated: [], picked: [], opened: [], broken: [], revealed: [], explored: [], pushed: {} };
+}
+
+export function isExplored(st: FloorState, x: number, y: number): boolean {
+  return has(st.explored, xyKey(x, y));
+}
+
+export function exploreAround(floor: FloorDef, st: FloorState, pos: Pos, radius: number): void {
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const x = pos.x + dx;
+      const y = pos.y + dy;
+      if (inBounds(floor, x, y)) addOnce(st.explored, xyKey(x, y));
+    }
+  }
 }
 
 export function stateOf(save: TowerSaveData, floorId: number): FloorState {
@@ -185,6 +199,7 @@ export function cloneFloorState(st: FloorState): FloorState {
     opened: st.opened.slice(),
     broken: st.broken.slice(),
     revealed: st.revealed.slice(),
+    explored: st.explored.slice(),
     pushed,
   };
 }

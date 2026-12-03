@@ -355,5 +355,42 @@ let bossBad = 0;
 for (const k of entityKinds) if (!SPRITES[k]) { bad(`entity sprite missing for kind '${k}'`); bossBad++; }
 check(bossBad === 0, `${entityKinds.length} floor entity kinds have sprites`);
 
+console.log('7. fog of war & fullscreen layout');
+const saveSrc = readFileSync(join(ROOT, 'core/tower-save.ts'), 'utf8');
+check(/TOWER_SAVE_VERSION = 4/.test(saveSrc), 'tower save version bumped to 4 (explored field added)');
+check(/explored: strList\(o\.explored\)/.test(saveSrc), 'parseSave guards explored via strList (corrupt save must not crash)');
+const progSrc = readFileSync(join(ROOT, 'core/progress.ts'), 'utf8');
+check(/export function visionRadius/.test(progSrc), 'visionRadius exported (base 2 + level/5 + detect bonus 2)');
+check(/VISION_BASE = 2/.test(progSrc) && /VISION_PER_LEVELS = 5/.test(progSrc) && /VISION_DETECT_BONUS = 2/.test(progSrc), 'VISION_BASE/PER_LEVELS/DETECT_BONUS constants present');
+check(/export function isExplored/.test(floorSrc) && /export function exploreAround/.test(floorSrc), 'isExplored + exploreAround exported from core/floor');
+check(/explored: \[\]/.test(floorSrc), 'emptyFloorState seeds explored');
+const towerSrc = readFileSync(join(ROOT, 'core/tower.ts'), 'utf8');
+check(/export function exploreCurrent/.test(towerSrc), 'exploreCurrent exported');
+const exploreCalls = (towerSrc.match(/exploreCurrent\(/g) ?? []).length;
+check(exploreCalls >= 6, `exploreCurrent called on every state-changing branch (found ${exploreCalls}, need >=6: definition + rescue/combat/stairsDown/stairsUp/move)`);
+const typesSrc2 = readFileSync(join(ROOT, 'core/tower-types.ts'), 'utf8');
+check(/explored: string\[\]/.test(typesSrc2), 'FloorState.explored declared');
+
+const mvSrc = readFileSync(join(ASSETS, 'scripts/view/MapView.ts'), 'utf8');
+check(/export const VIEW_W = 26/.test(mvSrc) && /export const VIEW_H = 15/.test(mvSrc), 'MapView viewport 26x15 cells (1248x720 @ CELL 48)');
+check(/export const CELL = 48/.test(mvSrc), 'CELL = 48');
+check(/isExplored\(st, x, y\) &&/.test(mvSrc), 'tile render culls unexplored cells (fog)');
+check(/x >= x0 && x < x0 \+ VIEW_W/.test(mvSrc) && /y >= y0 && y < y0 \+ VIEW_H/.test(mvSrc), 'tile render culls out-of-viewport cells (no Mask, world larger than viewport)');
+check(/if \(!isExplored\(st, e\.pos\.x, e\.pos\.y\)\) continue;/.test(mvSrc), 'entity render culls unexplored cells');
+check(/this\.camX = Math\.min\(maxX, Math\.max\(0, pos\.x - Math\.floor\(VIEW_W \/ 2\)\)\)/.test(mvSrc), 'camera clamped to whole cells (integer snap keeps pixels crisp)');
+check(/setContentSize\(VIEW_W \* CELL, VIEW_H \* CELL\)/.test(mvSrc), 'MapView node sized to viewport, not full world');
+
+check(/VIEW_W \* CELL, VIEW_H \* CELL, 0, 0/.test(tm), 'TowerManager places map at full 1248x720 viewport');
+check(/private showMenu\(\)/.test(tm) && /private showEquip\(\)/.test(tm) && /private showInventory\(\)/.test(tm) && /private showCompanions\(\)/.test(tm) && /private showHelp\(\)/.test(tm), 'equipment/inventory/companions/help moved into modal popups (no persistent right panel)');
+check(/private skillRow!: Node/.test(tm) && /availableSkills/.test(tm), 'skill row always visible, rebuilt from availableSkills');
+check(/private showCombatPreview/.test(tm) && /bestSkillCombo/.test(tm), 'tap-enemy shows combat preview with recommended skill combo');
+check(/exploreCurrent\(this\.save, this\.data\)/.test(tm), 'TowerManager lights spawn area on boot and reset');
+const miSrc = readFileSync(join(ASSETS, 'scripts/view/MoveInput.ts'), 'utf8');
+check(/clickedThisFrame/.test(miSrc), 'MoveInput skips tap when a HUD button consumed the click (overlay HUD sits above map)');
+
+const f10 = floorsData.find((f) => f.id === 10);
+check(!!f10 && f10.w === 31 && f10.h === 23, 'F10 enlarged to 31x23 (713 cells, camera-follow exploration)');
+check(!!f10 && f10.grid.length === 23 && f10.grid.every((r) => r.length === 31), 'F10 grid rows all 31 chars, 23 rows');
+
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

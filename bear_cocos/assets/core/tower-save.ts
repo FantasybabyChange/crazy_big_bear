@@ -11,7 +11,7 @@ import type {
 import { cloneFloorState } from './floor';
 
 export const TOWER_SAVE_KEY = 'crazy_big_bear_tower_v1';
-export const TOWER_SAVE_VERSION = 3;
+export const TOWER_SAVE_VERSION = 4;
 export const DEFAULT_COMPANION: CompanionId = 'chaos';
 export const START_FLOOR = 10;
 export const NAME_MAX = 8;
@@ -112,6 +112,7 @@ export function parseSave(raw: string | null, data: TowerGameData): TowerSaveDat
           opened: strList(o.opened),
           broken: strList(o.broken),
           revealed: strList(o.revealed),
+          explored: strList(o.explored),
           pushed: posMap(o.pushed),
         };
       }

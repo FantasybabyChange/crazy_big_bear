@@ -322,7 +322,7 @@ SaveData 字段：`version/gold/progress/activeBear/unlocked/levels/names/storyS
 - **发布（放置版体验版已发布）**：用户已装微信开发者工具、已用自己的 AppID 构建上传并设体验版（放置版温馨蜂蜜森林内容），发布线闭环。**魔塔版可玩前暂停微信上传**，线上体验版保持不动。下次构建须在构建面板 GUI 重填真实 AppID（profiles 现为占位符 wx6ac3f5090a6b99c5，audit:build 会 FAIL）。完整流程/隐私指引文案/朋友测试清单见 PORTING.md 阶段 7-8。
 - 之后：魔塔版体验版 → 正式上线 → Web/H5 → Steam → 移动端。
 
-## 10. 魔塔技术设计（第五轮转向 + 第六轮主角/同伴细化；阶段 1 core 与阶段 2 美术/视图第一轮已落地）
+## 10. 魔塔技术设计（第五轮转向 + 第六轮主角/同伴细化；阶段 1 core 与阶段 2 美术/视图第一、二轮已落地）
 
 玩法真源 DESIGN.md 第 4 节。本节是代码实施参考：数据模型、渲染、输入、布局、存档、测试、复用/废弃。**阶段 1 起 core 魔塔规则替换放置 battle/growth；§3-4 的放置战斗模型与 view 回放在魔塔版废弃。**
 
@@ -344,7 +344,7 @@ EquipDef { id, name, slot:EquipSlot, atk?:number, def?:number, hpMax?:number, qi
 TileType = floor|wall|doorY|doorB|doorR|tech|gate|illusion|crack|thorn|trap|conveyor|swamp|block|plate|stairsDown|stairsUp|tea|meal|coffee|armor|lunch|cardY|cardB|cardR|equip
 Entity { id, kind:'enemy'|'boss'|'companion', pos:{x,y}, enemy?:EnemyInst, companionId?:CompanionId }
 FloorDef {
-  id:number, biome:string, name:string, w:13, h:13,
+  id:number, biome:string, name:string, w:number, h:number,   // 第二轮起尺寸可变（F10 已 31×23），视口固定 26×15
   grid:string[],            // 字符行，静态图素（legend 见 10.2）
   start:{x,y},              // 本层入口 / 新档出生点
   entities:Entity[],        // 怪/Boss/待营救同伴（怪按 id 记已击败；同伴按 save.companions 判已收集）
@@ -352,9 +352,9 @@ FloorDef {
   equips:Record<string,string>,    // 装备格坐标 "x,y" → equipId（grid 的 E 字符本身不带 id）
   bossId:string, storyPre?:string, storyPost?:string
 }
-FloorState { defeated:string[], picked:string[], opened:string[], broken:string[], revealed:string[], pushed:Record<string,{x,y}> }
+FloorState { defeated:string[], picked:string[], opened:string[], broken:string[], revealed:string[], explored:string[], pushed:Record<string,{x,y}> }   // explored = 战争迷雾已点亮格 "x,y"，永久保留（第二轮新增）
 TowerSaveData {
-  version:3, floor:number, pos:{x,y},
+  version:4, floor:number, pos:{x,y},   // v3→v4：FloorState 加 explored（第二轮）
   hp:number, qi:number,               // 只存当前值；hpMax/atk/def/qiMax 由 computeStats() 派生，避免双写漂移
   level:number, exp:number,
   supplies:{coffee,armor,lunch},      // 续命补给拾取累计 = 永久加成来源
@@ -393,58 +393,68 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 ### 10.3 渲染（tileset 精灵，TiledMap 不可用）
 
-- **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3 → 48px，13×13=624px。
+- **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3 → 48px。**视口固定 26×15 格 = 1248×720**（第二轮起），地图本体可大于视口（F10 已 31×23 = 713 格），靠摄像机跟随 + 视口剔除呈现。
 - 新工具 `tools/export-tiles.mjs`（`npm run tiles:cocos`）复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器（crc32/chunk/encodePNG）+ image meta 生成（保留既有 uuid）生成图素，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。字符画真源 `tools/art/tiles.mjs`（29 图素 + TILE_LEGEND），主角分层真源 `tools/art/hero.mjs`（18 层，`npm run hero:cocos`）。
 - 渲染为 Sprite 节点铺网格容器，**脏标记增量更新**（只重绘变化的格，避免每帧全量）。角色（熊/怪/Boss）用现有精灵管线，16×16 scale 3 与图素对齐。
-- **已落地 `view/MapView.ts`**：`CELL=48`，三层容器 `tiles`/`entities`/`hero`；`render(floor,st,save,data)` 逐格比对 `cellKeys` 脏标记，只在图素文件变化时改 spriteFrame；`buildCells(w,h)` 仅楼层尺寸变化时重建并同步 UITransform。坐标换算 `px/py` 中心原点、`cellAt(lx,ly)` 局部坐标→格、`cellCenter(p)` 供输入层复用。
+- **已落地 `view/MapView.ts`（第二轮重写）**：`CELL=48`、`VIEW_W=26`、`VIEW_H=15`；新增 **`world` 容器**，`tiles`/`entities`/`hero` 三层改为其子节点。`render(floor,st,save,data)` 先 `updateCamera(save.pos)`，再逐格算 **`vis = isExplored(st,x,y) && inView(x,y)`**，`key = vis ? 'tile:'+tileFile(...) : 'hidden'`，非 vis 一律 `node.active=false`（**战争迷雾与视口外格视觉相同，共用一个 key**）。`buildCells(w,h)` 仅楼层尺寸变化时重建，格子建在 world 局部坐标 `(x*CELL, -y*CELL)`（左上原点、y 向下为负）且初始 `active=false`；`this.node` 的 contentSize 设为**视口** 1248×720 而非全图。
+- **摄像机整格吸附（无 Mask 方案）**：`camX = clamp(pos.x - floor(VIEW_W/2), 0, gw-VIEW_W)`、`camY = clamp(pos.y - floor(VIEW_H/2), 0, gh-VIEW_H)`；`ox = -(camX + (VIEW_W-1)/2)*CELL`、`oy = (camY + (VIEW_H-1)/2)*CELL`；`world.setPosition(ox,oy,0)`。camX/camY 恒整数 → 整格吸附、像素锐利。26 为偶数 → 主角水平偏中心 +0.5 CELL（可接受）；15 为奇数 → 垂直精确居中。`cellAt(lx,ly)` = `round((lx-ox)/CELL), round((oy-ly)/CELL)`；`cellCenter(p)` = `{x: p.x*CELL+ox, y: -p.y*CELL+oy}`。
+- **必须做视口剔除，不能只靠摄像机夹紧**：世界地图 31×23 > 视口 26×15，无 Mask 时视口外格子会溢出绘制到 HUD 上。剔除后摄像机移动只有边界格 key 变化，脏标记增量优化仍有效。实体层同样双重剔除（`isExplored` + camX/camY 范围）。
 - **实体节点池**：`entPool: Node[]` 复用节点 + `active` 开关，不用 `destroyAllChildren()`（Cocos 延迟到帧末销毁，每步重建会有一帧新旧共存 + 节点 churn）。
 - **字符→图素文件映射收敛在 `core/tile-art.ts`**（`TILE_FILES` 26 项 + `CONVEYOR_FILES` 4 向 + `tileFile(floor,st,x,y)`），MapView 与 check:cocos 第 6 组共用同一真源，避免两处硬编码漂移。放 core 而非 view 的理由：可被 vitest 直接单测（7 新增），且 gate 能解析校验。
 - **陷阱视觉规则必须自己判**：`core/floor.ts` 的 `tileAt()` 对陷阱语义与美术意图相反（raw `trap` 且已揭示 → 返回 `'floor'`，未揭示 → 返回 `'trap'`）。`tileFile()` 改为：raw 是 trap 时，revealed → 画 `trap`（红 X），未揭示 → 画 `floor`（隐藏）。幻象墙无需特判（未揭示 tileAt 返回 `illusion`，与 wall 同图；揭示后返回 `floor`）。
-- **Background AMBIENT 本轮不可行**：29 图素全不透明自包含，铺满 624×624 后背景完全被遮 → 地图外框改用纯色 `T.ink`，氛围延后（需改到面板区或让图素带透明）。
+- **Background AMBIENT 本轮不可行**：29 图素全不透明自包含，铺满视口 1248×720 后背景完全被遮 → 地图外框改用纯色 `T.ink`（左右各 16px 黑边），氛围延后（需改到 HUD 区或让图素带透明）。
 - 加载路径 `tiles/${name}/spriteFrame` 子资产（同精灵坑）；Sprite 先 sizeMode=CUSTOM 再赋 spriteFrame。
 - **主角形象分层合成**：主角节点下叠 3 个 Sprite 子节点（身体层 fur baked / 发型层透明 overlay / 性别细节层），按 `appearance{gender,fur,hair}` 选对应 spriteFrame；换装只换子节点 spriteFrame，不重建节点。身体 8 + 发型 8 + 性别 2 = 18 张 PNG（`assets/resources/sprites/hero/`），同精灵 meta 规格。**不用 Sprite.color 调色**（multiply tint 不能黑变白），毛色 baked 进身体 PNG。
 
 ### 10.4 输入（已落地第一轮：`view/MoveInput.ts`）
 
 `init(map, onDir, onTap)` 一次注册三路输入，`onDestroy` 全部 off：
-- **屏幕 D-pad**：右面板底部 4 按钮 72×72（up@(0,-108) / down@(0,-252) / left@(-72,-180) / right@(72,-180)），由 TowerManager 建，直接调 `doMove`。
+- **屏幕 D-pad**：**左下** 4 按钮 72×72（pad 容器 220×220 @(-510,-230)，up@(0,72) / down@(0,-72) / left@(-72,0) / right@(72,0)），由 TowerManager 建，直接调 `doMove`。
 - **地图滑动**：TOUCH_START/END/CANCEL，`SWIPE_MIN=20`px；位移小于阈值判为点格（`UITransform.convertToNodeSpaceAR` → `map.cellAt`），否则取主方向（UI y 向上，dy>0 = up）。
 - **桌面方向键 / WASD**：全局 `input.on(Input.EventType.KEY_DOWN)`，用 `EventKeyboard.keyCode` 比对 `KeyCode.ARROW_*` 与 `KeyCode.KEY_A/D/S/W`（3.8.8 字母键枚举名是 `KEY_x` 不是 `x`，已查引擎源码核实）。
-- **点格规则**：只允许相邻一格（曼哈顿距离 1），远处提示改用滑动/方向键。点怪 → `previewCombat` **只出 toast 不结算**；点相邻地板 → 转成 Dir 走 `doMove`；撞怪（移动进入）才结算。
-- **本轮未做**：技能按钮（主角默认 + 已收集同伴主动，撞怪前点选叠加耗气力、预览实时刷新）与完整战斗预览卡 → 第二轮。`step()` 本轮不传 skills，F10 裸装可解已由求解器 + 单测双证。**无角色切换**（移动的是主角，同伴被动常驻）。
+- **点格规则（第二轮改）**：点怪 → **`showCombatPreview` 弹窗，不限距离**（怪属性 / 裸装结果 / `bestSkillCombo` 推荐 + 用技能后结果 / 进攻按钮仅相邻可用 / 返回）；点非怪才判相邻一格（曼哈顿距离 1），远处提示改用滑动/方向键；点相邻地板 → 转成 Dir 走 `doMove`；撞怪（移动进入）才结算。
+- **HUD 覆盖地图的触摸冲突（第二轮新增守卫）**：全屏布局下 HUD 按钮浮在地图之上，同一次点击会同时触发按钮与地图 tap。`MoveInput.onTouchEnd` 开头加 **`if (clickedThisFrame()) return;`**（从 `./Ui` 导入）。Ui 的 `onBtn` 在 CLICK 时记 `clickFrame = director.getTotalFrames()`，HUD 按钮先派发 → 同帧守卫生效。**这是第二轮对 MoveInput 的唯一改动。**
+- **技能按钮已落地（第二轮）**：右下 `skillRow` 按 `availableSkills` 动态建 88×52 按钮（名字\n气力），`skillKey` 脏标记；点选叠加 `selected: TowerSkillDef[]`，选中 face 变 `T.goldHi`；`doMove(dir, skills?)` 支持技能覆盖；combat 事件后清空 selected。**无角色切换**（移动的是主角，同伴被动常驻）。
 - **坑**：`Component` 基类有 `start?()` 生命周期，子类私有字段命名 `start` 会触发 TS2416/TS2740/TS2345 → 触摸起点字段改名 `touchStart`。新增 Component 子类避免用 `start`/`update`/`name`/`node`/`enabled` 作字段名。
 
-### 10.5 布局（1280×720，中心原点）
+### 10.5 布局（1280×720，中心原点；第二轮起全屏地图 + 覆盖 HUD）
 
-| 区块 | 尺寸 | 位置 |
-|---|---|---|
-| topbar | 1280×48 | y=336（标题/楼层/门禁卡/静音） |
-| mapFrame | 660×660 | (-310,-24)，内含 624×624 网格 |
-| panel | 560×672 | (360,-24)：主角属性 HP 条·攻·防·气力条·等级 / 同伴与技能行 / 战斗预览卡 / 背包装备·奶茶·补给 / 楼层目标 / D-pad |
+**第一轮（已废弃）**：topbar 1280×48 + mapFrame 660×660（内含 624×624 网格）+ 常驻右面板 560×672。用户反馈「横屏画面太少、菜单过大、沉浸感差」→ 第二轮改全屏。
 
-弹窗复用 UiKit（dialogue/modal/toast/nameInput）。战斗预览卡显示「预计损失 X / 可战胜·不可战胜」，含已选技能修正。
-
-**第一轮实际落地坐标（TowerManager.buildRoot，中心原点）**：
+**第二轮实际落地坐标（TowerManager.buildRoot，中心原点）**：
 
 | 节点 | 尺寸 | 位置 | 内容 |
 |---|---|---|---|
-| bg | 1280×720 | (0,0) | `T.bgDeep` |
-| topbar | 1280×48 | (0,336) | `T.bgPanel`；标题 22px goldHi @(-510,0)、楼层 16px @(-230,0)、门禁卡 15px @(90,0)、静音按钮 120×36 @(560,0)、底部分隔线 1280×2 @(0,-24) |
-| mapFrame | 660×660 | (-310,-24) | 纯色 `T.ink` 外框 |
-| mapView | 624×624 | (-310,-24) | 挂 MapView + MoveInput |
-| panel | 560×672 | (360,-24) | `T.bgPanel` |
-| ├ nameLb | w520 | (0,300) | 22px goldHi bold，主角名 |
-| ├ statLb | w520 | (0,262) | 16px 左对齐，Lv/HP/攻/防 |
-| ├ qiLb | w520 | (0,232) | 14px 左对齐，气力 + 奶茶/大餐/咖啡/护具/便当计数 |
-| ├ goalLb | w520 | (0,196) | 15px green 左对齐，楼层目标（Boss 名 / 走楼梯下行） |
-| ├ msgLb | w520 | (0,120) | 14px wrap 左对齐，事件末 4 行 |
-| ├ 分隔线 | 520×2 | (0,40) | `T.ink` |
-| ├ 「移动」 | w520 | (0,-40) | 16px goldHi bold |
-| ├ D-pad ×4 | 72×72 | 见 §10.4 | 26px 箭头 |
-| ├ 提示 | w320 | (-60,-308) | 12px「点怪只看预览，撞怪才结算」 |
-| └ 重开本档 | 120×36 | (210,-300) | 14px，二次确认 modal |
+| bg | 1280×720 | (0,0) | `T.ink`（地图外左右各 16px 黑边） |
+| mapView | **1248×720** | (0,0) | 挂 MapView + MoveInput，视口 26×15 格 @CELL 48 |
+| hudL | 320×132 | (-468,282) | 底 `T.bgPanel` **opacity 215**（半透明覆盖地图） |
+| ├ nameLb | w300 | (0,50) | 20px goldHi bold，主角名 |
+| ├ statLb | w300 | (0,26) | 15px text 左对齐，Lv/攻/防 |
+| ├ hpBar + hpLb | 288×18 | (0,2) | 填充 `T.green`，文字 13px textHi 叠在条上 |
+| ├ qiBar + qiLb | 288×14 | (0,-24) | 填充 `T.blue`，文字 12px textHi |
+| └ goalLb | w300 | (0,-50) | 13px green 左对齐，楼层目标 |
+| hudR | 300×96 | (474,288) | 底 `T.bgPanel` opacity 215 |
+| ├ floorLb | w280 | (0,30) | 16px goldHi bold 左对齐，楼层 |
+| ├ cardLb | w280 | (0,6) | 14px textDim 左对齐，门禁卡 |
+| └ menuBtn | 120×36 | (0,-26) | 15px「菜单」→ showMenu |
+| pad | 220×220 | (-510,-230) | D-pad 4×72×72，箭头 26px，见 §10.4 |
+| skillRow | 500×60 | (390,-300) | 动态技能按钮 88×52，字号 13，见 §10.4 |
+| msgLb | w400 | (-60,-330) | 14px textDim wrap 左对齐，事件末 **3 行** |
 
-**本轮右面板是最简 HUD**（文本行 + D-pad + 重开），HP/气力条、等级经验、装备 3 槽、背包手动使用、同伴与技能行、完整战斗预览卡、「形象」面板均延后第二轮。色值全复用 STYLE token，无新色。
+**HP/气力条实现 `mkBar(parent,w,h,x,y,fill)`**：底 `mkRect(w,h,x,y,T.ink)`；填充 `mkRect(w,h,x-w/2,y,fill)` 后设 `UITransform.anchorX=0`；`set(r)` 调 `setContentSize(clamp01(r)*w, h)` → 从左向右增长。文字 Label 后加 → 渲染在条之上。**无需 Graphics**。
+
+**装备/背包/同伴/操作说明/形象/重开全走弹窗**（取消常驻右面板），复用 `UiKit.detail(build, h)`：
+
+| 弹窗 | 高度 | 内容 |
+|---|---|---|
+| showMenu | 470 | 6 按钮：装备 / 背包 / 同伴 / 操作说明 / 声音开关 / 重开本档 |
+| showEquip | — | 3 槽（weapon/armor/trinket）+ 加成汇总 |
+| showInventory | — | 奶茶/大餐**手动使用按钮** + 补给/门禁卡展示 |
+| showCompanions | — | 被动 `PASSIVE_TEXT` + 主动技能 |
+| showHelp | — | 7 行说明（含迷雾规则） |
+| showCombatPreview | 360 | 怪属性 / 裸装结果 / 推荐技能 combo + 用技能后结果 / 进攻（仅相邻）/ 返回 |
+
+色值全复用 STYLE token，**无新色**。
 
 ### 10.6 战斗 core（确定性 + 技能可选修正，阶段 1 已落地 core/tower.ts）
 
@@ -464,9 +474,13 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 移动结算：**每「玩家主动一步」qi+1（上限 qiMax）**；被挡的一步不回复，**传送带/泥沼的强制滑行不回复**（避免滑行链刷气力）。撞怪结算顺序 = 扣 qiCost → 扣 loss → 记 defeated → gainExp（升级会补满气力）→ qi+1。
 
-### 10.7 测试（tests/tower.test.ts，68 魔塔 / 全库 109 全绿）
+### 10.7 测试（tests/tower.test.ts，75 魔塔 / 全库 116 全绿）
 
-已覆盖：战斗数学（普通 + 先攻/连击/吸血/坚固 + 三特殊叠加 + noDamage/vampStall/lethal）、技能四型修正与 qi/owner 拒绝、bestSkillCombo 最省费、气力随主动步恢复与上限、滑行不回复、移动/墙/边界、门禁卡消耗与缺卡阻挡、道具按坐标只拾一次、Boss 门与楼梯门、撞怪结算与升级、荆棘/陷阱（chaos 免疫、川宝揭示、只伤一次）、裂纹墙/幻象墙/密码门/重箱/开关/联动门的同伴进度门、推箱撞墙阻挡、推箱压开关开门、传送带链式滑行、泥沼冰面滑出、滑行遇墙停、同伴营救去重、装备格、致死机关 dead 标志、存档往返/损坏/版本/ hostile 字段守卫/cloneSave 深拷贝/canon 名与自定义名、**F10 13×13 与 legend 合法性**、**F10 求解器通关 + 跨次确定性**、楼梯跨层。
+已覆盖：战斗数学（普通 + 先攻/连击/吸血/坚固 + 三特殊叠加 + noDamage/vampStall/lethal）、技能四型修正与 qi/owner 拒绝、bestSkillCombo 最省费、气力随主动步恢复与上限、滑行不回复、移动/墙/边界、门禁卡消耗与缺卡阻挡、道具按坐标只拾一次、Boss 门与楼梯门、撞怪结算与升级、荆棘/陷阱（chaos 免疫、川宝揭示、只伤一次）、裂纹墙/幻象墙/密码门/重箱/开关/联动门的同伴进度门、推箱撞墙阻挡、推箱压开关开门、传送带链式滑行、泥沼冰面滑出、滑行遇墙停、同伴营救去重、装备格、致死机关 dead 标志、存档往返/损坏/版本/ hostile 字段守卫/cloneSave 深拷贝/canon 名与自定义名、**F10 31×23 与 legend 合法性**、**F10 求解器通关 + 跨次确定性**、楼梯跨层。
+
+**第二轮新增 7 测试（`describe('tower-fog')`）**：视野公式（lv1/5/10/20 × 川宝）、exploreAround 方形 + 边界裁剪、exploreCurrent 出生点、step 点亮邻域、descend 点亮新层、explored 存档往返 + cloneSave 深拷贝、corrupt explored 守卫。
+
+**第二轮测试抗布局变更改造**：删除 `TO_CARD` 常量；黄门/楼梯门/Boss战/技能/不可胜 5 个测试改为**直接设 `save.pos`**（不再依赖走位路径）；3 处 FloorState 夹具加 `explored`；版本断言 3→4；grid 断言 13×13→31×23；solveFloor 预算 4000→20000；solver 终点 pos {6,11}→{15,21}；tileFile stairs-down 抽查点同步。
 
 旧放置 battle/growth/collection/sprites 32 测试与 music 9 测试**原样保留全绿**（放置 core 未动）。新美术（29 图素 + 18 主角层 + 13 精灵含 boss10）校验在 **check:cocos 第 6 组**：字符画 16×16/调色板覆盖、TILE_LEGEND 与 core/floor.ts 逐字符一致、fur/hair/gender id 与 core/tower-types.ts union 一致、60 PNG 实测 16×16、楼层 entity kind 有对应精灵、**`core/tile-art.ts` 的 TILE_FILES 覆盖全部 26 TileType + 4 传送带方向**。放 check:cocos 而非 vitest 因 tsconfig 无 allowJs，tests 引 .mjs 会破坏 typecheck。
 
@@ -477,10 +491,11 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **复用**：core/rng、core/music、core/save 取名链路（customName/nameFor）、platform/storage、Ui.ts（token/工厂/UiKit）、AudioMgr、export-sprites PNG 编码器、check-cocos/audit-build/sync-cocos、tests 框架、微信构建链路。**Background.ts AMBIENT 本轮未复用**（图素全不透明会遮住背景，见 §10.3）。
 **废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false`**，回滚 = 翻两个布尔）、preview（已冻结）、小k/绿绿数据与精灵占用。
 **重新引入（魔塔新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
-**新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10）、tests/tower.test.ts。
+**新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名；**第二轮升 v4**）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10）、tests/tower.test.ts。
 **新增（阶段 2 美术已落地）**：tools/png-meta.mjs（共享 PNG 编码器 + image meta + 字符画校验 + 翻转/旋转）、tools/art/tiles.mjs（29 图素）、tools/art/hero.mjs（18 主角层）、tools/export-tiles.mjs、tools/export-hero.mjs、export-sprites 追加 `boss10`（F10 金牌主管）并改为写 PNG+meta。
 **新增（阶段 2 视图第一轮已落地）**：core/tile-art.ts（字符→图素文件单一真源）、view/MapView.ts（网格 + 实体节点池 + 主角分层）、view/MoveInput.ts（D-pad/滑动/键盘/点格）、game/TowerManager.ts（最小驱动：加载/存档/HUD/移动结算/事件播报/重开）；core/tower-save.ts 导出 `FUR_IDS`/`HAIR_IDS`/`GENDER_IDS`（原私有 FURS/HAIRS 改名，供加载 18 层用）；tools/cocos-check/cc.d.ts 补 KeyCode/EventKeyboard/Input.EventType.KEY_DOWN|KEY_UP/UITransform.convertToNodeSpaceAR 桩。
-**新增（阶段 2+ 待做）**：完整右面板 HUD（HP/气力条、等级经验、装备 3 槽、背包手动使用、同伴与技能行、技能按钮多选叠加、完整战斗预览卡含 bestSkillCombo 推荐）、「形象」面板（128 组合实时预览）、Background 氛围方案、剧情 dialogue 接线（storyPre/storyPost）、其余 9 Boss 精灵、F9–F1 数据。
+**新增（阶段 2 视图第二轮已落地）**：core 迷雾层（`FloorState.explored` + `isExplored`/`exploreAround`/`exploreCurrent` + `visionRadius` + `VISION_BASE/PER_LEVELS/DETECT_BONUS`，存档 v3→v4）；F10 重做 31×23（`dist/gen-f10.mjs` 生成器，gitignored）；solver `seen` 改 `Record<string,boolean>` + maxNodes 600→3000；MapView 重写（world 容器 + 摄像机整格吸附 + 迷雾/视口双剔除）；TowerManager 重写（全屏覆盖 HUD + mkBar + 技能排 + 6 弹窗 + 战斗预览卡）；MoveInput `clickedThisFrame` 守卫；check-cocos 第 7 组 24 条新断言。
+**新增（阶段 2+ 待做）**：**F11 教学层**（小地图、无迷雾、`tutorial:true`、教 HP/气力/技能/目标、可跳过、`START_FLOOR=11`、需 `atF10()` 测试 helper）、「形象」面板（128 组合实时预览）、剧情 dialogue 接线（storyPre/storyPost）、Background 氛围方案、其余 9 Boss 精灵、F9–F1 数据、**陷阱/荆棘免疫漏洞处理**（chaos 常驻 brute 使全章陷阱无威胁，用户「先不管,后面设计」）。
 
 ### 10.9 红线继承
 
@@ -490,7 +505,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **验证门全绿**：`npm test` 102 passed（放置 32 + music 9 + 魔塔 61）／`npm run typecheck` 干净／`npm run sync:cocos` copied=11 metaCreated=10 orphanRemoved=0／`npm run check:cocos` ALL CHECKS PASSED（82 metas、assets 1649KB、data 14KB、code 140KB）／`npm run build` 60.8kb 未变（preview 冻结未动）。
 
-**F10 教学层已出**（data/floors.json，13×13，biome golden）：出生 (1,1)；浓咖啡 (2,2)/(2,9)、劳保护具 (10,9)、奶茶 (10,2)/(2,10)/(10,10)、黄卡 (6,5)、黄门 (6,7) 是上下半层**唯一**通道；杂兵 催命组长 wolf (4,3) 40/18/5 exp8、@所有人蝙蝠 bat (8,3) 55/20/6 exp10；Boss 金牌主管 (6,10) 120/26/10 exp30 独占楼梯口袋入口，楼梯下 (6,11)。
+**F10 教学层已出（阶段 1 原稿 13×13，第二轮已重做为 31×23，见 §10.13；以下坐标为历史记录）**（data/floors.json，13×13，biome golden）：出生 (1,1)；浓咖啡 (2,2)/(2,9)、劳保护具 (10,9)、奶茶 (10,2)/(2,10)/(10,10)、黄卡 (6,5)、黄门 (6,7) 是上下半层**唯一**通道；杂兵 催命组长 wolf (4,3) 40/18/5 exp8、@所有人蝙蝠 bat (8,3) 55/20/6 exp10；Boss 金牌主管 (6,10) 120/26/10 exp30 独占楼梯口袋入口，楼梯下 (6,11)。**补给种类数量与实体数值在第二轮重做中全部保留，预算数学不变。**
 
 **预算复核（求解器 + 单测双证）**：裸装 myDmg5/turns24/eDmg16/loss368 ≥ HP300 → 不可战胜；拾咖啡×2 + 护具×1 后 myDmg9/turns14/eDmg14/**loss182** < 300 → 可战胜，与 DESIGN 4.8 示例逐字一致。主角默认技能「奋力一击」(damage 8, qi 3) 单独即可裸装过关（myDmg13/turns10/loss144），印证「技能可作额外修正提前过关」的教学点。求解器 `solveFloor(DATA, fresh, 10, 4000)` 通关、跨次结果逐字确定。
 
@@ -498,7 +513,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **阶段 1 有意偏离（已在 §10.1/10.2/10.6 注明）**：① 魔塔 core 独立新文件，放置 core 不动；② 存档只存 hp/qi，其余派生；③ legend 门改 1/2/3、传送带改 U/D/L/R 解字符冲突；④ heal 定为战前抬血上限 hpMax；⑤ 坚固只减半基础输出、技能加伤后叠加；⑥ qi 只按主动步回复、滑行不回复；⑦ 开关「踩上即永久开门」按 DESIGN 4.7 字面实现（重箱用于够不到的开关）；⑧ 下一层数据缺失时楼梯只进入不切层（阶段 1 只有 F10）。
 
-**下一步（阶段 2 视图）**：MapView.ts / TowerManager.ts / 移动输入 → 微信构建 + audit:build + DevTools 真机验收。**第一轮已完成，见 §10.12。**
+**下一步（阶段 2 视图）**：MapView.ts / TowerManager.ts / 移动输入 → 微信构建 + audit:build + DevTools 真机验收。**第一轮已完成，见 §10.12；第二轮（全屏 + 战争迷雾）已完成，见 §10.13。**
 
 ### 10.11 阶段 2 美术落地记录（2026-12-03）
 
@@ -534,5 +549,27 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **有意偏离**：① 入口用「保留禁用」而非删除 GameManager（gate 硬编码 + 可回滚）；② tile-art 放 core 而非 view（可单测 + gate 单一真源）；③ 陷阱视觉规则在 tile-art 自己判，不改 core/floor.ts 的 tileAt 语义（放置/求解器仍依赖原语义）；④ 实体用节点池而非每步 destroyAllChildren；⑤ Background 氛围延后；⑥ 点怪只出 toast 预览，完整预览卡延后；⑦ 本轮 step 不传 skills（F10 裸装可解已双证）；⑧ 楼梯下行 F9 数据缺失 → 只进入不切层（沿用阶段 1 偏离）。
 
-**下一步**：① 微信构建（**GUI 重填真实 AppID**，profile 里仍是占位符 `wx6ac3f5090a6b99c5`）→ `npm run audit:build` → DevTools 跑真实产物 → 真机验收走格子；② 第二轮完整 HUD + 技能按钮 + 战斗预览卡 + 形象面板 + 背包手动使用 + 剧情接线；③ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证。
+**下一步**：① 微信构建（**GUI 重填真实 AppID**，profile 里仍是占位符 `wx6ac3f5090a6b99c5`）→ `npm run audit:build` → DevTools 跑真实产物 → 真机验收走格子；② 第二轮完整 HUD + 技能按钮 + 战斗预览卡 + 形象面板 + 背包手动使用 + 剧情接线；③ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证。**第二轮的布局/迷雾/技能/弹窗部分已完成，见 §10.13；形象面板与剧情接线仍待做。**
+
+### 10.13 阶段 2 视图第二轮落地记录（2026-12-03，全屏 + 战争迷雾）
+
+**触发**：用户在 Cocos 跑起来后截图反馈「作为横屏 这个布局 画面太少, 游戏没有什么难度, 地图可以再大一些 并且有战争迷雾,在移动中探索地图」+「教学层可以多加一层…当前菜单过大…游戏画面需要大,这样沉浸感好」。6 个 question 锁定全部分叉（见 DECISIONS 2026-12-03 第二轮）。**本轮范围「分两步，先验画面」**：布局重构 + 摄像机跟随 + 战争迷雾 + F10 扩到 31×23 + 技能按钮常驻。**F11 教学层 / 跳过教学 / 形象面板留下一轮。**
+
+**迷雾规则（已定稿）**：**探索过永久全亮** —— 未探索纯黑（`node.active=false`），看过就永久点亮，**无暗化三态**。保住魔塔「算清楚再走」的核心体验。视野**随成长扩大**：`visionRadius = VISION_BASE(2) + floor(level / VISION_PER_LEVELS(5)) + (有川宝 detect 被动 ? VISION_DETECT_BONUS(2) : 0)` → lv1=2、lv5=3、lv10=4、lv20=6，带川宝再 +2。**方形 Chebyshev 距离，第一版不做视线遮挡**（有意简化，墙后也点亮）。难度来源定为**探索风险为主**（迷雾 + 大地图 + 机关 + 补给分散），战斗数值预算保持宽松。
+
+**core 改动（5 文件）**：`tower-types.ts` FloorState 加 `explored: string[]`（revealed 与 pushed 之间）；`floor.ts` `emptyFloorState` 加 `explored: []`、新增 `isExplored(st,x,y)` / `exploreAround(floor,st,pos,radius)`（双层 for −r..r，inBounds 则 addOnce）、`cloneFloorState` 加 `explored.slice()`；`progress.ts` 加 3 常量 + `visionRadius`；`tower.ts` 新增导出 **`exploreCurrent(save,data)`**（取 floorOf，`st = save.floors[key] ?? emptyFloorState()`，**写回 save.floors[key]**，调 exploreAround），在 **5 处调用**：rescue 分支 / combat 分支 / stairsDown descend / stairsUp descend / 普通移动 regenQi 后（同时覆盖 dead 分支）；`tower-save.ts` **`TOWER_SAVE_VERSION` 3→4** + `parseSave` 加 `explored: strList(o.explored)`。
+
+**F10 重做 31×23（713 格）**：无 tsx/ts-node，只有 esbuild + vitest → 写纯 JS 生成器 **`dist/gen-f10.mjs`**（dist 已 gitignored）程序化构建 char 数组（含行宽断言 + 打印网格）→ 写 `data/floors.json`，靠 `npm test` 的 solver 测试验证可解性，**一次通过无需迭代**。关键坐标：start (1,1)、(1,2) floor、(2,2) coffee、(2,1) floor（保住 qi/pickup 三个走位测试）；黄门 (15,11) approach (15,10)、幻象 (20,11)；Boss (15,19) approach (15,18)、(15,20) floor、**stairsDown (15,21)**；e10a wolf (14,5) approach (14,4)、e10b bat (24,7)；coffee×2 (2,2)(8,8)、armor×1 (24,18)、tea×3 (14,2)(2,19)(26,14)、cardY (26,3)。竖墙 col10 rows1-9 除 (10,5)='.'/(10,9)='C'，col20 rows1-9 除 (20,3)='I'/(20,7)='.'，**row10 全通**（左右连通主通道）；row11 全墙除 (15,11)='1'/(20,11)='I' → 黄门是上下唯一通道；row17 全墙除 (8,17)/(22,17) 两缺口；Boss 口袋 rows19-21 cols13-17 围墙、顶部 (15,18) 开口；联动门房 cols24-28 rows13-15，(24,14)='G'、内 (26,14) tea、开关 (3,14)='O'、`links:{"3,14":["24,14"]}`；泥沼 (10,14)(11,14)(12,14)、传送带 (16,15)(17,15)='R'；flavor (3,8)='^'/(7,15)='X'/(27,8)='X'。**补给种类数量、实体数值全部与旧 F10 一致**，预算数学不变。
+
+**求解器实际路径（6 轮，已验证）**：coffee(2,2) → coffee(8,8) → cardY(26,3)（armor 先试但无卡失败）→ armor(24,18)（过黄门耗卡）→ Boss 裸装可胜（coffee×2+armor×1 → loss182）→ stairs(15,21)。**mobs 与 gate 房 tea 都不会被求解器碰到**（Boss defeated 后直接走楼梯返回 solved）。性能：`seen: string[]` → **`Record<string,boolean>`**（O(1) 查重），三处 bfs `maxNodes` 600→3000。`has` 在 solver 仍被 picked/defeated/mobs 三处使用，不会变成未用导入。
+
+**视图改动**：MapView 全文重写（world 容器 + 摄像机 + 双剔除，见 §10.3）；TowerManager 全文重写（全屏覆盖 HUD + mkBar + 技能排 + 6 弹窗 + 战斗预览卡，见 §10.5）；MoveInput 加 `clickedThisFrame` 守卫（见 §10.4）。**`cc.d.ts` 桩本轮无需补任何 API**（Node/Sprite/UITransform.anchorX/UIOpacity/Color/Button 全都已有）。**本轮无新建组件文件，无需跑 `npm run assets:cocos`**。
+
+**gate 第 7 组（只增不减，24 条新断言）**：存档 v4 + explored strList 守卫、visionRadius + 3 常量、isExplored/exploreAround/emptyFloorState、exploreCurrent 导出 + **调用数 ≥6**（定义 + 5 分支）、FloorState.explored 声明、MapView VIEW_W/VIEW_H/CELL + 迷雾剔除 + 视口剔除 + 实体剔除 + 摄像机整格夹紧 + 节点尺寸为视口、TowerManager 全屏视口 + 5 弹窗 + skillRow/availableSkills + showCombatPreview/bestSkillCombo + boot exploreCurrent、MoveInput clickedThisFrame、F10 w===31 && h===23 + grid 行宽。gate 自身是 .mjs 可用 ES2019+，红线只约束 assets 内编译代码。
+
+**验证门全绿**：`npm run typecheck` 干净／`npm test` **116 passed**（放置 32 + music 9 + 魔塔 **75**）1.61s／`npm run sync:cocos` copied=**7**（floor/progress/solver/tower-save/tower-types/tower/floors.json）metaCreated=0 orphanRemoved=0／`npm run check:cocos` **ALL CHECKS PASSED**（136 metas、11 目录、52 resource paths、60 PNG、assets **1690KB** = audio 1493 + sprites 4 + tiles 3 + **data 15** + **code 175**）／`npm run build` **60.8kb 未变**（preview 冻结未动）。
+
+**有意偏离**：① 方形视野无视线遮挡（第一版简化，墙后也点亮）；② 视口剔除代替 Mask（无 Mask 时视口外格会溢出到 HUD，剔除后脏标记优化仍有效）；③ 迷雾与视口外共用 `'hidden'` key（视觉相同）；④ 26 为偶数 → 主角水平偏中心 +0.5 CELL（可接受，换取整格吸附像素锐利）；⑤ 存档 v4 不做 v3 迁移（魔塔档未发布，直接弃旧档）；⑥ F10 生成器放 dist（gitignored）而非 tools（一次性布局工具，真源是 floors.json + 测试）；⑦ **陷阱/荆棘免疫漏洞本轮不改**（chaos 开局即在队，brute 同时免疫荆棘和陷阱 → F10 放再多陷阱都伤不到玩家；已告知用户，用户答「先不管这些,后面设计」）；⑧ 楼梯下行 F9 数据缺失 → 只进入不切层（沿用阶段 1 偏离）。
+
+**下一轮（用户已确认范围）**：① **F11 教学层** —— 小地图、无迷雾、`FloorDef.tutorial?: boolean`（**`bossDefeated` 对空 bossId 恒 false 会永久封锁楼梯，step 里必须 `if (!floor.tutorial && !bossDefeated(...))`**）、教 HP/气力/技能/目标、跳过教学按钮、`START_FLOOR` 10→11（天然契合下行，但会破坏所有 `defaultSave(DATA)` 假设 F10 的测试 → 需加 `atF10()` helper）；② **形象面板 128 组合**（分层 18 张已就绪）+ 剧情 dialogue 接线；③ 再之后微信构建（GUI 重填真实 AppID）→ audit:build → DevTools → 真机；④ 阶段 4 F9–F1 数据 + 其余 9 Boss 精灵 + 逐层求解器验证；⑤ 阶段 5 平衡精调。
 

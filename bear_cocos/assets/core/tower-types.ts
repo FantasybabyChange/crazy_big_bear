@@ -121,6 +121,7 @@ export interface FloorState {
   opened: string[];
   broken: string[];
   revealed: string[];
+  explored: string[];
   pushed: Record<string, Pos>;
 }
 

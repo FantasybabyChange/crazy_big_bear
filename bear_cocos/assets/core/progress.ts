@@ -15,6 +15,9 @@ export const SUPPLY_HP = 50;
 export const TEA_HEAL = 100;
 export const MEAL_HEAL = 300;
 export const QI_PER_STEP = 1;
+export const VISION_BASE = 2;
+export const VISION_PER_LEVELS = 5;
+export const VISION_DETECT_BONUS = 2;
 export const EQUIP_SLOTS: EquipSlot[] = ['weapon', 'armor', 'trinket'];
 
 export function expNeed(hero: HeroDef, level: number): number {
@@ -132,6 +135,11 @@ export function hasPassive(save: TowerSaveData, data: TowerGameData, passive: Pa
     if (c.passive === passive && save.companions.indexOf(c.id) >= 0) return true;
   }
   return false;
+}
+
+export function visionRadius(save: TowerSaveData, data: TowerGameData): number {
+  const detect = hasPassive(save, data, 'detect') ? VISION_DETECT_BONUS : 0;
+  return VISION_BASE + Math.floor(save.level / VISION_PER_LEVELS) + detect;
 }
 
 export function passiveOwner(data: TowerGameData, passive: Passive): CompanionId | null {

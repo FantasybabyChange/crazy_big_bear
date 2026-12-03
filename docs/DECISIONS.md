@@ -148,7 +148,7 @@
 | 2026-12-03 | **qi 只按玩家主动步 +1**：被挡不回复、传送带/泥沼强制滑行不回复 | 防「原地撞墙刷气力」与「滑行白嫖气力」两个漏洞；DESIGN 4.4「每移动一格+1」按主动步解释 |
 | 2026-12-03 | 开关 plate「**踩上即永久开门**」按 DESIGN 4.7 字面实现；重箱用于够不到的开关 | 阶段 1 实施决策；重箱二次推动的 pushed 键必须是**原始格坐标**（更新同一条目），否则 blockMovedTo 把空格误判为 block |
 | 2026-12-03 | **装备池 6 件落地**：订书机+4攻 / 机械键盘+8攻 / 工牌+5防 / 工位靠垫+9防 / 保温杯+150HP上限 / 降噪耳机+4气力上限；3 槽位 weapon/armor/trinket 可替换 | 阶段 1 最小池，阶段 3/4 扩充；办公用品主题，楼层拾取/Boss 掉落 |
-| 2026-12-03 | **F10 教学层 13×13 布局落地**：黄卡(6,5)→黄门(6,7) 是上下半层唯一通道，Boss 金牌主管(6,10) 独占楼梯口袋入口，楼梯下(6,11)；咖啡(2,2)/(2,9)、护具(10,9)、奶茶(10,2)/(2,10)/(10,10) | 预算复核与 DESIGN 4.8 逐字一致：裸装 loss368≥300 不可胜 / 咖啡×2+护具 loss182<300 可胜 / 奋力一击单独裸装 loss144 可胜；Boss exp30 升 2 级故战后 hp=128 |
+| 2026-12-03 | **F10 教学层 13×13 布局落地**［**已被第七轮 31×23 重做取代，见下方第七轮条目；本行为历史记录**］：黄卡(6,5)→黄门(6,7) 是上下半层唯一通道，Boss 金牌主管(6,10) 独占楼梯口袋入口，楼梯下(6,11)；咖啡(2,2)/(2,9)、护具(10,9)、奶茶(10,2)/(2,10)/(10,10) | 预算复核与 DESIGN 4.8 逐字一致：裸装 loss368≥300 不可胜 / 咖啡×2+护具 loss182<300 可胜 / 奋力一击单独裸装 loss144 可胜；Boss exp30 升 2 级故战后 hp=128。**重做后补给种类数量与实体数值全保留，预算数学不变** |
 | 2026-12-03 | **求解器 = BFS 最短路 + 贪心优先级**（Boss 已死→走楼梯 / 收补给 / 打 Boss / 打最省血杂兵 / 收奶茶大餐 / stuck）；BFS 用无技能 step 展开会顺路打怪，故求解器测试只断言 solved/补给/位置/确定性，精确预算交 resolveCombat 单测 | 阶段 1 实施发现：求解器终局 hp/level 不固定，不能拿它断言精确数学 |
 | 2026-12-03 | 奶茶/大餐**进背包库存手动使用**（非拾取即喝）；下一层数据缺失时楼梯只进入不切层（阶段 1 只有 F10） | 库存是魔塔资源管理决策点；阶段 4 补齐 F9–F1 后自然切层 |
 | 2026-12-03 | displayName 修正：**canon 默认名不受 ≤8 字限制**（super bear 10 字符），只有玩家自定义名走 cleanName 截断 | 阶段 1 实施发现原实现把默认名截成「super be」；与 DECISIONS 2026-12-03「canon 默认名不受限制」条对齐 |
@@ -166,8 +166,29 @@
 | 2026-12-03 | **陷阱视觉规则在 tile-art 自己判**：raw trap 时 revealed→画 trap（红 X）、未揭示→画 floor；不改 core/floor.ts 的 tileAt 语义 | tileAt 对陷阱语义与美术意图相反（揭示后返回 floor、未揭示返回 trap），求解器/放置仍依赖原语义；幻象墙无需特判（tileAt 天然正确） |
 | 2026-12-03 | 实体渲染用**节点池 + active 开关**（MapView.entPool），不用每步 destroyAllChildren | Cocos destroyAllChildren 延迟到帧末销毁，每步重建会有一帧新旧共存 + 节点 churn |
 | 2026-12-03 | **Background AMBIENT 本轮不复用**，地图外框改纯色 T.ink，氛围方案延后 | 29 图素全不透明自包含，铺满 624×624 后背景完全被遮；需改到面板区或让图素带透明才可行 |
-| 2026-12-03 | 点怪**只出 toast 预览不结算**（previewCombat），完整战斗预览卡 + 技能按钮多选叠加延后第二轮；本轮 step 不传 skills | 走格子必须有最小驱动，但完整 HUD 工作量大；F10 裸装可解已由求解器 + 单测双证，不阻塞验收 |
+| 2026-12-03 | 点怪**只出 toast 预览不结算**（previewCombat），完整战斗预览卡 + 技能按钮多选叠加延后第二轮；本轮 step 不传 skills［**第二轮已落地 showCombatPreview 弹窗 + 技能排，本行为历史记录**］ | 走格子必须有最小驱动，但完整 HUD 工作量大；F10 裸装可解已由求解器 + 单测双证，不阻塞验收 |
 | 2026-12-03 | core/tower-save.ts 导出 **FUR_IDS / HAIR_IDS / GENDER_IDS**（原私有 FURS/HAIRS 改名） | TowerManager 加载 18 主角层需要 id 列表，避免在视图层再抄一份 union |
 | 2026-12-03 | **Cocos API 核实改读本机引擎源码**（C:\ProgramData\cocos\editors\Creator\3.8.8\...\engine\cocos\），不靠 docs.cocos.com | 官方 API 页是 JS 渲染，webfetch 拿不到内容；已核实 KeyCode.ARROW_*/KEY_A|D|S|W、Input.EventType.KEY_DOWN、EventKeyboard.keyCode、UITransform.convertToNodeSpaceAR |
 | 2026-12-03 | **bear_cocos 的 scripts+core 是被 typecheck 的**（check:cocos 第二段 tsc -p tools/cocos-check，cc.d.ts 作桩）；新用到的 cc API 必须同步补桩 | 本轮补 KeyCode/EventKeyboard/Input.EventType.KEY_DOWN\|KEY_UP/convertToNodeSpaceAR；root typecheck 只覆盖 core/data/platform/preview/tests |
 | 2026-12-03 | Component 子类**禁用 start/update/name/node/enabled 作私有字段名**（MoveInput 触摸起点改名 touchStart） | Component 基类有 start?() 生命周期，同名私有字段触发 TS2416/TS2740/TS2345 |
+| 2026-12-03 | **第七轮：地图改摄像机跟随 + 超大地图**（非一屏看全），视口固定 **26×15 格 = 1248×720**，F10 从 13×13 扩到 **31×23 = 713 格** | 用户截图反馈「作为横屏 这个布局 画面太少…地图可以再大一些」；F9–F1 尺寸递增 27×21→31×23（阶段 4） |
+| 2026-12-03 | **战争迷雾 = 探索过永久全亮**：未探索纯黑，看过就永久点亮，**无暗化三态** | 用户选「探索过永久全亮」；保住魔塔「算清楚再走」——已看过区域必须能反复核算预算，暗化三态会破坏确定性算账 |
+| 2026-12-03 | **视野随成长扩大**：`半径 = VISION_BASE(2) + floor(lv / VISION_PER_LEVELS(5)) + (川宝 detect ? VISION_DETECT_BONUS(2) : 0)` → lv1=2 / lv5=3 / lv10=4 / lv20=6，带川宝再+2 | 用户选「随成长扩大」；成长不只加属性也加探索能力，与同伴被动形成第二条进度轴 |
+| 2026-12-03 | 视野用**方形 Chebyshev 距离，第一版不做视线遮挡**（墙后也点亮） | 有意简化：圆形/射线遮挡需逐格 LOS 计算且与「永久全亮」叠加后体验收益不明；后续可升级，已记入 DESIGN 4.11 开放问题 |
+| 2026-12-03 | **难度来源 = 探索风险为主**（迷雾 + 大地图 + 机关 + 补给分散），**战斗数值预算保持宽松** | 用户选「探索风险为主」；不靠堆怪攻怪防制造难度，保住「算得清就能过」的魔塔手感 |
+| 2026-12-03 | **HUD 改全屏地图 + 覆盖式**：左上角色 HUD / 右上楼层+门禁卡+菜单 / 左下 D-pad / 右下技能排 / 底部事件播报；**装备/背包/同伴/说明/形象/重开全走弹窗**，取消常驻右面板 560×672 与 topbar | 用户「当前菜单过大，可以参考大多横屏游戏怎么调出装备属性栏,操作说明栏等. 游戏画面需要大,这样沉浸感好」 |
+| 2026-12-03 | **本轮范围「分两步，先验画面」**：布局重构 + 摄像机跟随 + 战争迷雾 + F10 扩 31×23 + 技能按钮常驻；**F11 教学层 / 跳过教学 / 形象面板留下一轮** | 用户选「分两步，先验画面」；先让用户在 Cocos 里确认画面与沉浸感，再投教学层与形象面板工作量 |
+| 2026-12-03 | **新增 F11 教学层**（小地图、无迷雾、`tutorial:true`、教 HP/气力/技能/目标、可跳过），`START_FLOOR` 10→11 | 用户「教学层可以多加一层,普通教学结束后直接去下一层开始游戏,教学层可以跳过. 教学层主要教玩法和目标」；下一轮落地 |
+| 2026-12-03 | **陷阱/荆棘免疫漏洞本轮不改**（chaos 的 brute 同时免疫荆棘+陷阱，且 chaos 开局即在队 → 全章陷阱无威胁） | 已告知用户，用户答「先不管这些,后面设计」；候选解法记入 DESIGN 4.10（brute 只免荆棘 / 陷阱改扣气力或强制位移 / chaos 改 F7 收集） |
+| 2026-12-03 | **存档 v3→v4**：FloorState 加 `explored: string[]`，parseSave 加 `explored: strList(o.explored)` 守卫；**不做 v3 迁移** | 魔塔档未发布，旧档直接弃；单层全探索约 5.7KB、10 层约 60KB，远低于微信单 key 10MB |
+| 2026-12-03 | `exploreCurrent(save,data)` 在 **5 处调用**：rescue / combat / stairsDown descend / stairsUp descend / 普通移动 regenQi 后（覆盖 dead 分支）；boot 与 resetSave 也各调一次 | 任何改变 pos 或换层的分支都必须点亮，否则迷雾与实际位置不一致；写回 `save.floors[key]`（空层先建 emptyFloorState） |
+| 2026-12-03 | **视口剔除代替 Mask**：`vis = isExplored && inView`，非 vis 一律 `node.active=false`，cellKeys 用 `'hidden'` 统一表示 | 世界 31×23 > 视口 26×15，无 Mask 时视口外格会溢出绘制到 HUD 上；迷雾与视口外视觉相同故共用 key，摄像机移动只有边界格 key 变化，脏标记优化仍有效 |
+| 2026-12-03 | **摄像机整格吸附**：`camX=clamp(pos.x-floor(VIEW_W/2),0,gw-VIEW_W)`、`camY` 同理；`ox=-(camX+(VIEW_W-1)/2)*CELL`、`oy=(camY+(VIEW_H-1)/2)*CELL`，world.setPosition(ox,oy) | camX/camY 恒整数 → 像素锐利不糊；26 偶数致主角水平偏中心 +0.5 CELL（可接受），15 奇数垂直精确居中 |
+| 2026-12-03 | **MoveInput.onTouchEnd 加 `if (clickedThisFrame()) return;`** 守卫 | 全屏布局下 HUD 按钮浮在地图之上，同一次点击会同时触发按钮与地图 tap；Ui.onBtn 在 CLICK 时记 director.getTotalFrames()，HUD 先派发 → 同帧守卫生效 |
+| 2026-12-03 | HP/气力条用 **`mkBar` + `UITransform.anchorX=0` + setContentSize**，不用 Graphics | 底 T.ink + 填充从左向右增长，文字 Label 后加渲染在条上；比 Graphics 每帧重绘省，且无需补 cc.d.ts 桩 |
+| 2026-12-03 | **F10 布局用纯 JS 生成器 `dist/gen-f10.mjs`**（gitignored）程序化建 char 数组 + 行宽断言 → 写 data/floors.json，靠 npm test 的 solver 测试验可解性 | 项目无 tsx/ts-node 只有 esbuild+vitest；生成器是一次性布局工具，真源是 floors.json + 测试，故放 dist 而非 tools；本轮一次通过无需迭代 |
+| 2026-12-03 | **F10 重做保留补给种类数量与实体数值**（咖啡×2 / 护具×1 / 奶茶×3 / 黄卡×1 / wolf+bat / Boss 120-26-10），只改坐标与墙体拓扑 | 预算数学不变（裸装 loss368 不可胜 → 咖啡×2+护具 loss182 可胜），避免重做布局连带重调数值；row11 全墙只留黄门(15,11)+幻象(20,11) 保住「黄门是上下唯一通道」 |
+| 2026-12-03 | solver `seen: string[]` → **`Record<string,boolean>`**（O(1) 查重），三处 bfs `maxNodes` 600→3000 | 713 格 + 多轮贪心使 O(n) indexOf 查重成为瓶颈；`has` 仍被 picked/defeated/mobs 三处使用不会变未用导入 |
+| 2026-12-03 | **5 个布局相关测试改为直接设 `save.pos`**（黄门/楼梯门/Boss战/技能/不可胜），删 TO_CARD 常量；solveFloor 预算 4000→20000 | 抗布局变更：走位路径断言会随每次重做地图而碎，直接设 pos 只测规则本身 |
+| 2026-12-03 | **check:cocos 新增第 7 组 24 条断言（只增不减）**：存档 v4+explored 守卫 / visionRadius+3 常量 / isExplored+exploreAround / exploreCurrent 导出+调用数≥6 / MapView 视口+双剔除+摄像机夹紧 / TowerManager 全屏+5 弹窗+技能排+预览卡 / MoveInput 守卫 / F10 31×23+行宽 | 防回归：迷雾与全屏布局是本轮核心，必须进门；gate 自身是 .mjs 可用 ES2019+，红线只约束 assets 内编译代码 |
+| 2026-12-03 | **阶段 2 视图第二轮验证门全绿**：116 测试（放置 32 + music 9 + 魔塔 **75**）/ typecheck 干净 / sync:cocos copied=7 / check:cocos ALL PASSED（136 metas、assets **1690KB** = audio 1493 + sprites 4 + tiles 3 + data 15 + code 175）/ build **60.8kb 未变** | preview 严格冻结；**cc.d.ts 桩本轮无需补**（Node/Sprite/anchorX/UIOpacity/Color/Button 全已有）；**无新建组件文件故无需 assets:cocos** |

@@ -29,7 +29,7 @@
 ## 魔塔图素与 Boss 精灵规格（第五轮转向 + 第六轮主角/同伴细化；图素/主角分层/F10 Boss 已落地）
 
 **图素 tileset**（`tools/export-tiles.mjs` 复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器 + image meta 生成，输出 `assets/resources/tiles/`，`npm run tiles:cocos`）：
-- 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3 → 48px；13×13 网格 = 624×624。
+- 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3 → 48px。**视口固定 26×15 格 = 1248×720**（视图第二轮起），地图本体可大于视口（F10 已 31×23），靠摄像机跟随 + 视口剔除呈现。
 - meta 同精灵规格：`nearest` + `trimType:none` + `packable:false`，加载 `tiles/${name}/spriteFrame` 子资产路径。
 - 图素清单（**29 张，阶段 1 legend 已定稿**）：墙/地板/黄门/蓝门/红门/密码门/幻象墙/裂纹墙/楼梯下/楼梯上/荆棘/隐藏陷阱/重箱/开关/联动门/传送带×4向/泥沼/奶茶/大餐/浓咖啡/劳保护具/便当零食/黄门禁卡/蓝门禁卡/红门禁卡/装备。逐张 legend 字符与色值见下方 token 表。
 - 新颜色先入下方「魔塔图素 token」表再进代码。
@@ -177,7 +177,18 @@ legend 字符列 = `core/floor.ts` 的 `TILE_CHARS`（阶段 1 已定稿，**29 
 
 Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位**或 **Label 描边（outline）**替代；圆角用 Graphics roundRect 或直角+描边近似；按下反馈用 Button `Transition.SCALE`（target 必须设背景子节点，设自身会 touchCancel）。token 表 T 与本文件色板逐项对齐，新颜色先入本表再进 T。
 
-魔塔侧（视图第一轮已落地，`TowerManager.buildRoot`，色值全复用 T 无新色）：网格 `CELL=48`（16×16 源 scale 3），13×13=624px，外框 660×660 纯色 `T.ink`（图素全不透明，Background 氛围不可行）。字号：topbar 标题 22 bold goldHi / 楼层 16 textHi / 门禁卡 15 textDim / 静音按钮 15；面板主角名 22 bold goldHi / 属性行 16 text / 气力与库存行 14 textDim / 楼层目标 15 green / 事件播报 14 textDim wrap（末 4 行）/ 分区标题 16 bold goldHi / 提示 12 textDim。**D-pad 4 按钮 72×72、箭头字号 26**，十字间距 72px；重开本档按钮 120×36 字号 14。分隔线 2px `T.ink`。完整坐标表见 TECH §10.5。
+魔塔侧（**视图第二轮已落地：全屏地图 + 覆盖 HUD**，`TowerManager.buildRoot`，色值全复用 T **无新色**）：
+
+- **地图视口 1248×720 @(0,0)**，`CELL=48`（16×16 源 scale 3），26×15 格；root 1280×720 底色 `T.ink` → 左右各 16px 黑边（图素全不透明，Background 氛围不可行）。地图本体可大于视口（F10 31×23），摄像机整格吸附跟随。
+- **战争迷雾**：未探索格 `node.active=false`（纯黑，与视口外格视觉相同）；探索过**永久全亮**，无暗化三态。视野方形 Chebyshev，半径 `2 + floor(lv/5) + (川宝 detect ? 2 : 0)`。
+- **hudL 320×132 @(-468,282)**：底 `T.bgPanel` **opacity 215**（半透明覆盖地图）。主角名 20 bold goldHi w300 @(0,50)；属性行（Lv/攻/防）15 text 左对齐 w300 @(0,26)；**HP 条 288×18 @(0,2) 填充 `T.green`** + 文字 13 textHi 叠在条上；**气力条 288×14 @(0,-24) 填充 `T.blue`** + 文字 12 textHi；楼层目标 13 green 左对齐 w300 @(0,-50)。条底 `T.ink`，填充 `anchorX=0` 从左向右增长，**不用 Graphics**。
+- **hudR 300×96 @(474,288)**：底 `T.bgPanel` opacity 215。楼层 16 bold goldHi 左对齐 w280 @(0,30)；门禁卡 14 textDim 左对齐 w280 @(0,6)；**菜单按钮 120×36 @(0,-26) 字号 15**。
+- **D-pad**：pad 容器 220×220 **左下 @(-510,-230)**，4 按钮 **72×72、箭头字号 26**，十字间距 72px（up@(0,72)/down@(0,-72)/left@(-72,0)/right@(72,0)）。
+- **技能排**：skillRow 500×60 **右下 @(390,-300)**，按 `availableSkills` 动态建按钮 **88×52、间距 6、字号 13**，文案「名字\nN气」；未选 face `T.woodBtn` + label `T.textHi`，**选中 face `T.goldHi` + label `T.ink`**。
+- **事件播报** msgLb w400 @(-60,-330)，14 textDim wrap 左对齐，**末 3 行**。
+- **装备/背包/同伴/操作说明/形象/重开全走弹窗**（取消第一轮常驻右面板 560×672 与 topbar），复用 `UiKit.detail`：菜单 470 高 6 按钮、战斗预览卡 360 高。
+
+完整坐标表见 TECH §10.5，第二轮落地记录见 TECH §10.13。
 
 ## 音频规格
 

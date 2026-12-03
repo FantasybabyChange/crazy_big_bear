@@ -33,7 +33,8 @@ function bfs(
   maxNodes: number,
 ): Path | null {
   const queue: Path[] = [{ dirs: [], save }];
-  const seen: string[] = [posKey(save.pos) + '@' + save.floor];
+  const seen: Record<string, boolean> = {};
+  seen[posKey(save.pos) + '@' + save.floor] = true;
   let head = 0;
   while (head < queue.length && head < maxNodes) {
     const cur = queue[head];
@@ -42,8 +43,8 @@ function bfs(
       const r = step(cur.save, data, DIRS[i]);
       if (!r.moved || r.dead) continue;
       const k = posKey(r.save.pos) + '@' + r.save.floor;
-      if (has(seen, k)) continue;
-      seen.push(k);
+      if (seen[k]) continue;
+      seen[k] = true;
       const dirs = cur.dirs.concat([DIRS[i]]);
       if (goal(r.save)) return { dirs, save: r.save };
       queue.push({ dirs, save: r.save });
@@ -92,7 +93,7 @@ function collectTiles(
     for (let i = 0; i < spots.length; i++) {
       const k = xyKey(spots[i].x, spots[i].y);
       if (picked(save, floor.id, k)) continue;
-      const path = bfs(save, data, (s) => picked(s, floor.id, k), 600);
+      const path = bfs(save, data, (s) => picked(s, floor.id, k), 3000);
       if (path) return path;
     }
   }
@@ -107,7 +108,7 @@ function fightEntity(
   combo: TowerSkillDef[],
 ): Path | null {
   if (!ent.enemy) return null;
-  const path = bfs(save, data, (s) => adjacent(s.pos, ent.pos) && !defeated(s, floor.id, ent.id), 600);
+  const path = bfs(save, data, (s) => adjacent(s.pos, ent.pos) && !defeated(s, floor.id, ent.id), 3000);
   if (!path) return null;
   const dir = dirTo(path.save.pos, ent.pos);
   if (!dir) return null;
@@ -141,7 +142,7 @@ export function solveFloor(
       if (save.pos.x === goal.x && save.pos.y === goal.y) {
         return { solved: true, moves, save, log, reason: null };
       }
-      const path = bfs(save, data, (s) => s.pos.x === goal.x && s.pos.y === goal.y, 600);
+      const path = bfs(save, data, (s) => s.pos.x === goal.x && s.pos.y === goal.y, 3000);
       if (path) {
         save = path.save;
         moves += path.dirs.length;

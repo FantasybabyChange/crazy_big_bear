@@ -13,6 +13,7 @@ import {
 } from 'cc';
 import type { Dir, Pos } from '../../core/tower-types';
 import { MapView } from './MapView';
+import { clickedThisFrame } from './Ui';
 
 const { ccclass } = _decorator;
 
@@ -69,6 +70,7 @@ export class MoveInput extends Component {
     const s = this.touchStart;
     this.touchStart = null;
     if (!s || !this.map) return;
+    if (clickedThisFrame()) return;
     const end = e.getUILocation();
     const dx = end.x - s.x;
     const dy = end.y - s.y;
