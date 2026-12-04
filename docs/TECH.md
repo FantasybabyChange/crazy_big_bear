@@ -510,7 +510,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 ### 10.8 复用 / 废弃 / 重新引入（代码层）
 
 **复用**：core/rng、core/music、core/save 取名链路（customName/nameFor）、platform/storage、Ui.ts（token/工厂/UiKit）、AudioMgr、export-sprites PNG 编码器、check-cocos/audit-build/sync-cocos、tests 框架、微信构建链路。**Background.ts AMBIENT 本轮未复用**（图素全不透明会遮住背景，见 §10.3）。
-**废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false`**，回滚 = 翻两个布尔）、preview（已冻结）、小k/绿绿数据与精灵占用。
+**废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false` + onLoad 首行 enabled 自守卫**，回滚 = 翻两个布尔；见 §10.20）、preview（已冻结）、小k/绿绿数据与精灵占用。
 **重新引入（血汗工厂新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
 **新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名；**第二轮升 v4**）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10；**P1 轮起拆为 data/floors/index.json + f<id>.json**）、tests/tower.test.ts。
 **新增（阶段 2 美术已落地）**：tools/png-meta.mjs（共享 PNG 编码器 + image meta + 字符画校验 + 翻转/旋转）、tools/art/tiles.mjs（29 图素）、tools/art/hero.mjs（18 主角层）、tools/export-tiles.mjs、tools/export-hero.mjs、export-sprites 追加 `boss10`（F10 金牌主管）并改为写 PNG+meta。
@@ -752,4 +752,35 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **有意偏离**：① 路线 A 而非构建期合并（路线 B 运行时仍读单文件，无实质解耦）；② manifest 只存 `order`，文件名走 `f<id>` 约定而非显式 files 映射（少一处漂移面，gate 双向校验孤儿）；③ `assembleFloors` 抛错而非返回 null（数据完整性错误必须显式失败，loadAll 已有 .catch）；④ 新 core 文件命名 `floor-manifest.ts` 而非 `floors.ts`（避免与既有 `floor.ts` 混淆）；⑤ 代码符号不随改名重构；⑥ 历史文档原词保留；⑦ 一次性脚本放 dist（gitignored）而非 tools。
 
 **下一轮**：① 微信端到端验收（GUI 重填真实 AppID → audit:build → DevTools → 真机）；② P2 TowerManager 拆分（767→817 行单体，方案已备：TowerAssets/TowerHud/TitleScreen/CombatPopup/TowerMenus 五模块 + gate 扫描目标改造）；③ F9–F1 逐层数据（**分层后加层成本已降**）；④ 形象面板 128 组合 + 剧情 dialogue 接线。
+
+### 10.20 旧/新入口画面与音乐重叠修复轮（2026-12-04）
+
+**触发**：用户「重构后,音乐和画面老版本和新版本重叠了.是不是之前的版本没有清掉？」
+
+**根因（引擎源码证实）**：Cocos 3.8.8 的 `onLoad` **不受 `_enabled` 门控**。`cocos/scene-graph/node-activator.ts` 的 `activateComp`（195–233 行）：`__preload`（200–209）与 `internalOnLoad()`（210–222）之前都没有 enabled 判断，只有 `if (comp._enabled)` 才走 `_compScheduler.enableComp`（223）→ **`_enabled:false` 只阻止 `onEnable`/`update`，`onLoad` 照跑**。EDITOR 分支（358–396）同构。
+
+因此阶段 2 的「保留禁用」入口方案（§10.12 / DECISIONS 2026-12-03）存在潜在缺陷：`main.scene` 里 GameRoot(obj 5) 同时挂 GameManager(obj 7, `_enabled:false`) 与 TowerManager(obj 20, `_enabled:true`)，**两者的 onLoad 都执行**：
+
+- `GameManager.onLoad` → `buildRoot()` 在**同一个 GameRoot** 上建旧放置 UI（`mkRect(root,1280,720,T.bgDeep,'bg')` + topbar 1280×48 @(0,336) + 「疯狂大熊」22px + battleFrame/battleView/battleBar…），并 `mkNode('audio').addComponent(AudioMgr)`。
+- `TowerManager.onLoad` → 自己的 `buildRoot()`（bg/mapView/topBar/msgLb/UiKit）+ 另一个 `AudioMgr`。
+- `AudioMgr` **单实例本身不会重叠**（一个 music AudioSource + 一个 sfx AudioSource，`playOnAwake=false`，`setScene` 先 `music.stop()` 再换 clip）→ 重叠必然来自**两个 AudioMgr 实例各播各的 loop**；画面同理来自两套 UI 叠在同一节点。
+- 附带副作用：旧入口还注册 `input.on(TOUCH_START, unlockAudio)` 与 `game.on(EVENT_HIDE, persist)`，并各自 `loadAll()` 加载放置版资源。
+
+**这不是改名/P1 轮引入的**，自阶段 2 切入口时就存在；gate 第 3 组 :145 的措辞「disabled GameManager never runs onLoad」正是这个错误假设的化石。scene 结构本身干净（无遗留旧节点），故不是「旧版本没清掉」而是「旧组件被禁用却仍在初始化」。
+
+**修复（question 三方案选「onLoad 加 enabled 守卫」）**：
+
+- `GameManager.onLoad` 与 `TowerManager.onLoad` **首行各加 `if (!this.enabled) return;`**（对称，回滚 = 翻两个 `_enabled` 布尔仍恰好一个活动入口）。
+- 否掉方案 2「从 scene 物理移除 GameManager」：放弃布尔回滚，且 gate 第 1 组 present/enabled/GameRoot size 多条断言依赖 `gmComp`，需改写。
+- 否掉方案 3「挂 `_active:false` 独立节点」：scene 结构变动大，GameRoot 尺寸断言需改指向。
+- **`onDestroy` 空值安全已天然满足**：`destroyComp`（node-activator.ts:240–245）只看 `IsOnLoadCalled`，而 onLoad 已跑过 → **禁用组件的 onDestroy 仍会触发**；两处 `persist()` 首行本就是 `if (!this.save) return;`，`input.off`/`game.off` 对未注册监听是 no-op → 无需额外改动，但升为 gate 硬约束。
+- 两管理器均无 `start()`/`__preload`/`onEnable`/`onDisable`；`GameManager.update` 已被 `_enabled` 门控 → 无其他漏网生命周期。
+
+**gate 改造（只增不减）**：新增**第 11 组 3 条**——① 两管理器 onLoad 首行必须是 `if (!this.enabled) return;`，且 6 类副作用（`view.setDesignResolutionSize` / `this.buildRoot()` / `addComponent(AudioMgr)` / `input.on(` / `game.on(` / `this.loadAll()`）不得先于守卫，各自 `addComponent(AudioMgr)` 恰好 1 次，`persist()` 必须空值守卫；② 守卫对称（回滚仍恰好一个活动入口）；③ 两管理器 `node.__id__` 相同（同挂一个 GameRoot，故守卫是防双份 UI/音频的唯一屏障）。第 3 组 :145 措辞改为「the disabled GameManager self-guards onLoad」，**断言本身未削弱**。
+
+**验证门全绿**：`npm test` **128 passed**／`npm run typecheck` 干净／`npm run check:cocos` **ALL CHECKS PASSED**（142 metas、55 paths、13 目录、60 PNG、assets **1709KB 不变**）／`npm run build` **60.8kb 未变**。只动 `assets/scripts` 两个管理器 + gate，**未动 core/data → 无需 sync:cocos**；`Component.enabled` 桩已有声明 → **cc.d.ts 无需补**；preview 不 import GameManager → **冻结未动**。
+
+**有意偏离**：① 守卫而非物理移除（保住既有「保留禁用 + 布尔回滚」决策与 gate 只增不减）；② 对称给 TowerManager 也加守卫（当前它是 enabled，守卫冗余，但让回滚双向安全）；③ 不改 `AudioMgr` 做全局单例（根因是双入口而非音频管理器本身，改单例会掩盖问题且影响放置版回滚）；④ §10.12 历史段的错误论断按「历史保留」原则不改写，由本节更正。
+
+**下一轮**：① **DevTools/真机确认重叠消失**（静态门抓不到运行时双实例，本轮尚未跑真实产物）；② 微信端到端验收（GUI 重填真实 AppID → audit:build）；③ P2 TowerManager 拆分（826 行单体）；④ P4 旧代码物理隔离必要性上升（本 bug 说明「保留禁用」有引擎语义陷阱，若后续再踩可考虑彻底移除）。
 

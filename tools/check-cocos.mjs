@@ -142,7 +142,7 @@ for (const f of files) {
 check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
 check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(gm), 'GameManager forces SHOW_ALL (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
 const tm = readFileSync(join(ASSETS, 'scripts/game/TowerManager.ts'), 'utf8');
-check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(tm), 'TowerManager forces SHOW_ALL (active entry must set it, disabled GameManager never runs onLoad)');
+check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(tm), 'TowerManager forces SHOW_ALL (active entry must set it; the disabled GameManager self-guards onLoad)');
 
 let spreadBad = 0;
 const compiled = files.concat(walk(join(ASSETS, 'core')).filter((f) => f.endsWith('.ts')));
@@ -559,6 +559,33 @@ const decisions = readFileSync(join(ROOT, 'docs/DECISIONS.md'), 'utf8');
 if (!decisions.includes(LEGACY)) { bad('docs/DECISIONS.md: historical decisions must keep the original wording'); docBad++; }
 if (!/术语改名/.test(decisions)) { bad('docs/DECISIONS.md: terminology rename decision not recorded'); docBad++; }
 check(docBad === 0, 'docs renamed in current sections only; DECISIONS / DESIGN 讨论记录 / TECH 10.10+ keep the original term');
+
+console.log('11. disabled-component onLoad guard (Cocos 3.8.8 onLoad is NOT gated by _enabled)');
+let guardBad = 0;
+for (const [name, src] of [['GameManager', gm], ['TowerManager', tm]]) {
+  const m = src.match(/onLoad\(\): void \{\n([\s\S]*?)\n  \}/);
+  if (!m) { bad(`${name}: onLoad body not found`); guardBad++; continue; }
+  const body = m[1];
+  const gi = body.indexOf('if (!this.enabled) return;');
+  const first = body.split('\n').find((l) => l.trim().length > 0) ?? '';
+  if (!/^\s*if \(!this\.enabled\) return;\s*$/.test(first)) {
+    bad(`${name}.onLoad must start with 'if (!this.enabled) return;' (engine node-activator.ts:210-222 invokes onLoad regardless of _enabled)`);
+    guardBad++;
+  }
+  for (const side of ['view.setDesignResolutionSize', 'this.buildRoot()', 'addComponent(AudioMgr)', 'input.on(', 'game.on(', 'this.loadAll()']) {
+    const si = body.indexOf(side);
+    if (si >= 0 && (gi < 0 || si < gi)) { bad(`${name}.onLoad runs ${side} before the enabled guard`); guardBad++; }
+  }
+  const audioCount = (src.match(/addComponent\(AudioMgr\)/g) ?? []).length;
+  if (audioCount !== 1) { bad(`${name} must create exactly one AudioMgr (found ${audioCount}); two instances overlap music`); guardBad++; }
+  if (!/private persist\(\): void \{\n\s*if \(!this\.save\) return;/.test(src)) {
+    bad(`${name}.persist must null-guard this.save: onDestroy still fires for a disabled component because onLoad set IsOnLoadCalled`);
+    guardBad++;
+  }
+}
+check(guardBad === 0, 'both managers self-guard onLoad and persist (disabled legacy entry builds no UI and no second AudioMgr)');
+check(/onLoad\(\): void \{\n\s*if \(!this\.enabled\) return;/.test(gm) && /onLoad\(\): void \{\n\s*if \(!this\.enabled\) return;/.test(tm), 'guard is symmetric so rollback = flip two _enabled flags still yields exactly one live entry');
+check(!!gmComp && !!tmComp && gmComp.node.__id__ === tmComp.node.__id__, 'both managers share one GameRoot node, so the enabled guard is the only thing preventing double UI/audio');
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

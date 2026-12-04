@@ -98,6 +98,7 @@ export class GameManager extends Component {
   private ready = false;
 
   onLoad(): void {
+    if (!this.enabled) return;
     view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL);
     this.storage = createStorage();
     this.save = parseSave(this.storage.get(SAVE_KEY));

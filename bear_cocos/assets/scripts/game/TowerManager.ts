@@ -119,6 +119,7 @@ export class TowerManager extends Component {
   private companionKey = '';
 
   onLoad(): void {
+    if (!this.enabled) return;
     view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL);
     this.storage = createStorage();
     this.buildRoot();
