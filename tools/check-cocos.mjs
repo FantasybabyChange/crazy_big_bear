@@ -372,7 +372,7 @@ const typesSrc2 = readFileSync(join(ROOT, 'core/tower-types.ts'), 'utf8');
 check(/explored: string\[\]/.test(typesSrc2), 'FloorState.explored declared');
 
 const mvSrc = readFileSync(join(ASSETS, 'scripts/view/MapView.ts'), 'utf8');
-check(/export const VIEW_W = 26/.test(mvSrc) && /export const VIEW_H = 15/.test(mvSrc), 'MapView viewport 26x15 cells (1248x720 @ CELL 48)');
+check(/export const VIEW_W = 22/.test(mvSrc) && /export const VIEW_H = 15/.test(mvSrc), 'MapView viewport 22x15 cells (1056x720 @ CELL 48, left panel takes 224px)');
 check(/export const CELL = 48/.test(mvSrc), 'CELL = 48');
 check(/isExplored\(st, x, y\) &&/.test(mvSrc), 'tile render culls unexplored cells (fog)');
 check(/x >= x0 && x < x0 \+ VIEW_W/.test(mvSrc) && /y >= y0 && y < y0 \+ VIEW_H/.test(mvSrc), 'tile render culls out-of-viewport cells (no Mask, world larger than viewport)');
@@ -380,7 +380,7 @@ check(/if \(!isExplored\(st, e\.pos\.x, e\.pos\.y\)\) continue;/.test(mvSrc), 'e
 check(/this\.camX = Math\.min\(maxX, Math\.max\(0, pos\.x - Math\.floor\(VIEW_W \/ 2\)\)\)/.test(mvSrc), 'camera clamped to whole cells (integer snap keeps pixels crisp)');
 check(/setContentSize\(VIEW_W \* CELL, VIEW_H \* CELL\)/.test(mvSrc), 'MapView node sized to viewport, not full world');
 
-check(/VIEW_W \* CELL, VIEW_H \* CELL, 0, 0/.test(tm), 'TowerManager places map at full 1248x720 viewport');
+check(/VIEW_W \* CELL, VIEW_H \* CELL, MAP_X, 0/.test(tm), 'TowerManager places map at 1056x720 viewport offset by MAP_X (left panel layout)');
 check(/private showMenu\(\)/.test(tm) && /private showEquip\(\)/.test(tm) && /private showInventory\(\)/.test(tm) && /private showCompanions\(\)/.test(tm) && /private showHelp\(\)/.test(tm), 'equipment/inventory/companions/help moved into modal popups (no persistent right panel)');
 check(/private skillRow!: Node/.test(tm) && /availableSkills/.test(tm), 'skill row always visible, rebuilt from availableSkills');
 check(/private showCombatPreview/.test(tm) && /bestSkillCombo/.test(tm), 'tap-enemy shows combat preview with recommended skill combo');
@@ -421,13 +421,30 @@ check(/const combo = bestSkillCombo\(stats, en, owned\)/.test(solverSrc) && /fig
 
 const f11 = floorsData.find((f) => f.id === 11);
 check(!!f11 && f11.tutorial === true && f11.bossId === '', 'F11 present, flagged tutorial, no boss');
-check(!!f11 && f11.w === 21 && f11.h === 11, 'F11 is a 21x11 minimap (231 cells, fits inside the 26x15 viewport)');
+check(!!f11 && f11.w === 21 && f11.h === 11, 'F11 is a 21x11 minimap (231 cells, fits inside the 22x15 viewport)');
 check(!!f11 && f11.grid.length === 11 && f11.grid.every((r) => r.length === 21), 'F11 grid rows all 21 chars, 11 rows');
 check(!!f11 && f11.biome === 'golden' && f11.start.x === 1 && f11.start.y === 1, 'F11 reuses the golden biome and starts at 1,1');
 const teach = f11 ? f11.entities.find((e) => e.id === 'e11a') : null;
 check(!!teach && teach.enemy.hp === 60 && teach.enemy.atk === 21 && teach.enemy.def === 13 && teach.enemy.exp === 0, 'teaching enemy 60/21/13 exp0: bare loss 319 (lethal), heroStrike loss 55 (forces skill use, grants no level)');
 check(!!teach && teach.pos.x === 5 && teach.pos.y === 4 && f11.grid[4][5] === '.', 'teaching enemy sits on the only passage between the two teaching bands');
 check(floorsData[0].id === 11 && floorsData.some((f) => f.id === 10), 'floors.json ordered F11 then F10');
+
+console.log('9. playtest UX round: joystick, title, portraits, skill vfx, left panel');
+check(/const PANEL_W = 224/.test(tm) && /const MAP_X = 112/.test(tm), 'left panel 224px wide, map offset MAP_X=112 (224+1056=1280)');
+check(/mkNode\('panel', root, PANEL_W, 720, -528, 0\)/.test(tm), 'panel node spans full height at left edge, HUD no longer overlays the map');
+check(/private buildJoystick/.test(miSrc) && /TOUCH_MOVE/.test(miSrc) && /JOY_INTERVAL/.test(miSrc), 'MoveInput builds a virtual joystick with touch-move tracking and auto-repeat');
+check(/update\(dt: number\)/.test(miSrc) && /repeatPaused/.test(miSrc), 'joystick auto-repeat runs in update and pauses when a step is blocked (no toast spam)');
+check(!/SWIPE_MIN/.test(miSrc), 'swipe-to-move removed (joystick + tap replace it)');
+check(/onDir: \(d: Dir\) => boolean/.test(miSrc) && /private doMove\(dir: Dir, skills\?: TowerSkillDef\[\]\): boolean/.test(tm), 'doMove reports moved so the joystick can stop repeating on block');
+check(/private playing = false/.test(tm) && /private showTitle\(\)/.test(tm) && /private startGame\(fresh: boolean\)/.test(tm), 'title screen gates gameplay behind a playing flag (no abrupt cold start)');
+check(/this\.hasSave = !!raw/.test(tm) && /继续冒险/.test(tm) && /开始游戏/.test(tm), 'title offers continue when a save exists, fresh start otherwise');
+check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in a HUD row');
+check(/this\.mkPortrait\(this\.skillRow, sk\.owner/.test(tm), 'each skill button shows its owner portrait (hero body or companion species)');
+check(/this\.mkPortrait\(box, c\.id/.test(tm), 'companion popup shows portraits alongside passive/skill text');
+check(/floatText\(p: Pos/.test(mvSrc) && /burst\(p: Pos/.test(mvSrc) && /lunge\(dir: Dir/.test(mvSrc), 'MapView exposes cell-anchored float text, hit burst and hero lunge vfx');
+check(/private banner\(text: string, color: string\)/.test(tm) && /this\.map\.burst\(this\.save\.pos/.test(tm) && /this\.map\.floatText\(this\.save\.pos/.test(tm), 'combat triggers burst + damage float + skill-name banner so skill use is visible');
+check(/private playEvents\(events: TowerEvent\[\], use: TowerSkillDef\[\]\)/.test(tm) && /use\.map\(\(s\) => s\.name\)\.join/.test(tm), 'playEvents receives the used skills and banners their names');
+check(/左下摇杆按住连走/.test(tm), 'help copy describes the joystick control scheme');
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

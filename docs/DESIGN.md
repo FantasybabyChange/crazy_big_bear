@@ -300,7 +300,7 @@ Chapter {
 
 ### 4.1 核心规则
 
-**网格**：每层尺寸可变（**第七轮起摄像机跟随 + 战争迷雾**，视口固定 26×15 格 = 1248×720，F10 已 31×23；详见 4.10），四方向逐格移动。撞墙/门/怪/道具/楼梯各有判定。
+**网格**：每层尺寸可变（**第七轮起摄像机跟随 + 战争迷雾**，视口固定 22×15 格 = 1056×720 + 左侧栏 224px，F10 已 31×23；详见 4.10/4.12），四方向逐格移动。撞墙/门/怪/道具/楼梯各有判定。
 
 **战斗（撞怪即结算，无随机，技能可选修正）**：
 ```
@@ -469,7 +469,7 @@ Chapter {
 
 **重新引入（魔塔新实现，非复用旧放置代码）**：装备 3 槽位（武器/防具/饰品）、等级与经验成长。
 
-**新增**：主角熊（独立化身，默认名 super bear，**分层精灵 18 张已出**）、四同伴收集与技能系统（core 已落地，**技能按钮 UI 第二轮已落地**）、气力经济（core 已落地）、10 Boss 精灵（**F10 boss10 已出**，其余 9 待阶段 4）、tileset 图集（**29 图素已出**，legend 阶段 1 定稿）、FloorDef/TileDef 数据模型（已落地）、魔塔 core 规则（确定性预算+技能修正，已落地）、移动输入（**MapView/MoveInput 已落地**）、逐层存档（已落地，**第二轮升 v4**）、魔塔布局（**第二轮全屏地图 + 覆盖 HUD + 6 弹窗已落地**）、**战争迷雾与摄像机跟随（第二轮已落地，见 4.10）**、**F11 教学层 + 跳过教学 + 小地图居中（已落地，见 4.10）**、**「形象」面板 128 组合 + 剧情 dialogue 接线（待下一轮）**。
+**新增**：主角熊（独立化身，默认名 super bear，**分层精灵 18 张已出**）、四同伴收集与技能系统（core 已落地，**技能按钮 UI 第二轮已落地**）、气力经济（core 已落地）、10 Boss 精灵（**F10 boss10 已出**，其余 9 待阶段 4）、tileset 图集（**29 图素已出**，legend 阶段 1 定稿）、FloorDef/TileDef 数据模型（已落地）、魔塔 core 规则（确定性预算+技能修正，已落地）、移动输入（**MapView/MoveInput 已落地**）、逐层存档（已落地，**第二轮升 v4**）、魔塔布局（**第二轮全屏地图 + 覆盖 HUD + 6 弹窗已落地**）、**战争迷雾与摄像机跟随（第二轮已落地，见 4.10）**、**F11 教学层 + 跳过教学 + 小地图居中（已落地，见 4.10）**、**「形象」面板 128 组合 + 剧情 dialogue 接线（待下一轮）**、**试玩 UX 反馈轮（左栏 224px + 虚拟摇杆 + 标题界面 + 同伴头像 + 技能特效，已落地，见 4.12）**。
 
 ### 4.10 探索与呈现（2026-12-03 第七轮，用户截图反馈驱动，已定并落地）
 
@@ -477,15 +477,15 @@ Chapter {
 
 **七项决策（question 锁定）**：
 
-1. **地图规模**：摄像机跟随 + 超大地图（**非一屏看全**）。视口固定 **26×15 格 = 1248×720**，地图本体可大于视口。F10 已从 13×13 扩到 **31×23 = 713 格**；F9–F1 尺寸递增 27×21→31×23（阶段 4）。
+1. **地图规模**：摄像机跟随 + 超大地图（**非一屏看全**）。视口固定 **22×15 格 = 1056×720**（UX 轮起，原 26×15 = 1248×720）+ 左侧栏 224px，地图本体可大于视口。F10 已从 13×13 扩到 **31×23 = 713 格**；F9–F1 尺寸递增 27×21→31×23（阶段 4）。
 2. **迷雾规则**：**探索过永久全亮** —— 未探索纯黑，看过就永久点亮，**无暗化三态**。理由：保住魔塔「算清楚再走」的核心体验，已看过的区域必须能反复核算预算。
 3. **视野随成长扩大**：`半径 = 2 + floor(等级/5) + (有川宝「识破」被动 ? 2 : 0)` → lv1=2、lv5=3、lv10=4、lv20=6，带川宝再 +2。**方形 Chebyshev 距离，第一版不做视线遮挡**（有意简化，墙后也点亮；后续可升级）。
 4. **难度来源**：**探索风险为主**（迷雾 + 大地图 + 机关 + 补给分散），**战斗数值预算保持宽松**（不靠堆怪攻怪防制造难度）。
-5. **HUD 形态**：**全屏地图 + 覆盖 HUD**。左上角色 HUD（名/Lv/攻/防/HP 条/气力条/楼层目标）、右上楼层+门禁卡+菜单、左下 D-pad、右下技能排、底部事件播报。**装备/背包/同伴/操作说明/形象/重开全走弹窗**，取消第一轮常驻右面板 560×672 与 topbar。
+5. **HUD 形态**：**全屏地图 + 覆盖 HUD**（第二轮）。左上角色 HUD（名/Lv/攻/防/HP 条/气力条/楼层目标）、右上楼层+门禁卡+菜单、左下 D-pad、右下技能排、底部事件播报。**装备/背包/同伴/操作说明/形象/重开全走弹窗**，取消第一轮常驻右面板 560×672 与 topbar。**2026-12-04 UX 轮已修订为左侧栏 224px + 满高地图 22×15（HUD 零遮挡）+ 虚拟摇杆 + 技能竖排带头像 + 标题界面 + 技能特效，见 4.12。**
 6. **本轮范围**：**分两步，先验画面** —— 布局重构 + 摄像机跟随 + 战争迷雾 + F10 扩到 31×23 + 技能按钮常驻。**F11 教学层 / 跳过教学已于下一轮落地（见下）；形象面板仍待做**。
 7. **陷阱免疫**：用户答「先不管这些,后面设计」→ **保持原设计**（chaos 的 brute 同时免疫荆棘+陷阱），本轮不改。**已知平衡漏洞**：chaos 开局即在队 → 全章陷阱/荆棘无威胁，后续需处理（候选：brute 只免荆棘不免陷阱 / 陷阱改扣气力或强制位移 / chaos 改为 F7 才收集）。
 
-**教学层（F11，已落地）**：新增 **F11「入职培训室」**，**21×11 = 231 格小地图**、**无迷雾（`exploreAll` 全图点亮）**、`FloorDef.tutorial:true`、`bossId:''`，专教「怎么增强 HP / 怎么增加气力 / 怎么使用技能 / 本层目标」；结束后直接下行进入 F10 开始正式游戏；**顶部中央「跳过教学」按钮（180×40 @(0,330)，仅教学层显示）可随时跳过**。`START_FLOOR` 10→11（天然契合下行）。
+**教学层（F11，已落地）**：新增 **F11「入职培训室」**，**21×11 = 231 格小地图**、**无迷雾（`exploreAll` 全图点亮）**、`FloorDef.tutorial:true`、`bossId:''`，专教「怎么增强 HP / 怎么增加气力 / 怎么使用技能 / 本层目标」；结束后直接下行进入 F10 开始正式游戏；**左栏「跳过教学」按钮（200×36 @panel(0,-152)，仅教学层 active）可随时跳过**。`START_FLOOR` 10→11（天然契合下行）。
 
 - **收获不带入 F10（用户拍板）**：下行或跳过时 `resetProgress` 重置 hp/qi/等级/经验/补给/门禁卡/背包/装备/同伴/逐层状态/剧情已读，**只保留 heroName / appearance / names / muted / musicOn / sfxOn**。理由：保住 F10 已双证的预算数学（裸装 loss368 不可胜 → 咖啡×2+护具 loss182 可胜）与求解器断言，避免教学层白送补给削平正式首层难度。
 - **蛇形动线**：band1(y1-3) 练移动与气力 → 下穿 (5,4) 唯一通道撞教学怪 → band2(y5-7) 右行拾 奶茶(7,6)/便当(11,6)/黄卡(15,6) → 黄门(17,8) → band3(y9) 左行拾 咖啡(9,9)/护具(13,9) → 楼梯下(3,9) → 重置进 F10。
@@ -505,10 +505,30 @@ Chapter {
 - tileset 逐图素像素稿（**29 图素已出**入 STYLE；逐 biome 地板覆写延后阶段 4，biome 氛围方案待定——图素全不透明会遮住 Background）
 - **陷阱/荆棘免疫漏洞**（chaos 常驻 brute 使全章陷阱无威胁，用户「先不管,后面设计」，见 4.10 第 7 项候选解法）
 - **视线遮挡是否升级**（当前方形视野无遮挡，墙后也点亮；第一版有意简化）
+- **摇杆手感精调**（重复间隔 0.18s / 死区 12px / 半径 56px 为初值，待真机试玩微调）
 - 主线长线悬念在魔塔语境下重议（逃生框架保留）
 - 已发布放置版体验版的长期定位（用户已选保持不动，魔塔版可玩前暂停微信上传）
 
+### 4.12 试玩 UX 反馈轮（2026-12-04，用户试玩反馈驱动，已落地）
+
+**触发**：用户试玩后 5 点反馈：① 操作太难受→建议摇杆；② 放技能没特效不知道是否放出；③ 伙伴熊没头像不知道干什么；④ 没有进入游戏菜单界面太突兀；⑤ 血条挡画面看不清，布局需优化。
+
+**question 锁定 2 分叉**：布局「左侧栏+满高地图」（左 224px 竖栏，地图 22×15 满高零遮挡，**修订 4.10 第 5 项「全屏地图+覆盖 HUD」**）；移动「摇杆+点按」（按住自动连走，点怪预览/点相邻格走保留，**去滑动与 D-pad**，键盘保留）。其余 3 点按常规做。
+
+**落地**：
+- **左栏布局**：panel 224×720 @(-528,0)，地图 mapView 1056×720 @(112,0)。左栏自上而下：楼层/门禁卡/主角名/Lv攻防/HP条/气力条/目标/同伴头像行(32px)/技能竖排(160×40+30px头像)/菜单/跳过/虚拟摇杆(160×160)。msgLb 移地图底部 @(112,-336) outline2 无底。
+- **虚拟摇杆**：base Graphics 圆 r70 + knob 圆 r26，按住 0.18s 间隔自动连走，死区 12px、半径 56px；`doMove` 返回 boolean，被挡即暂停重复防 toast 刷屏。保留点按（点怪预览/点相邻格走）与方向键 WASD。
+- **标题界面**：全屏 T.bgDeep，「疯狂大熊」+ 副标题 + 主角预览；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。
+- **同伴头像**：复用 species 精灵（chaos=brown/强熊=panda/川宝=sun/幻幻=sloth），主角技能钮用 hero body 层；进 HUD 同伴行(32)/技能钮(30)/同伴弹窗(44)。零新美术。
+- **技能特效**：MapView fx 层 floatText(飘字)/burst(命中环)/lunge(主角前冲) + TowerManager banner(技能名/升级/营救/进层横幅)。combat→burst+伤害飘字+lunge+技能名横幅，hurt/pickup→飘字。全 tween+Graphics，零新美术，色值复用 T 无新色。
+
+**验证门**：127 测试（魔塔 86 不变）/ typecheck 干净 / check:cocos ALL PASSED（assets 1704KB = audio 1493 + png 7 + data 16 + code 187）/ build 60.8kb 未变。**纯视图**（core/data/tests 未动）→ 无需 sync:cocos；无新建组件文件 → 无需 assets:cocos；cc.d.ts 桩无需补。check:cocos 更新 2 条断言 + 新增第 9 组 16 条。详见 TECH §10.15、DECISIONS 2026-12-04。
+
+**下一轮**：先验微信构建（GUI 重填真实 AppID → audit:build → DevTools → 真机，摇杆/布局/特效手感尤其需验），或形象面板 128 组合 + 剧情接线。
+
 ## 讨论记录
+
+- 2026-12-04 试玩 UX 反馈轮实施（用户试玩 5 点反馈驱动）：question 锁定布局「左侧栏 224px + 满高地图 22×15」（修订第七轮全屏覆盖 HUD）+ 移动「摇杆+点按」（去滑动/D-pad）。**本轮落地（纯视图 3 文件）**：MapView `VIEW_W` 26→22 + fx 层 + floatText/burst/lunge 三特效（代理对象 tween，零新美术）；MoveInput 整文件重写（虚拟摇杆 buildJoystick + update 自动连走 0.18s + repeatPaused 被挡暂停，onDir 返回 boolean，保留点按/键盘，删 SWIPE_MIN）；TowerManager 整文件重写（PANEL_W=224/MAP_X=112 左栏布局 + showTitle/startGame/playing 门控 + mkPortrait 同伴头像复用 species + renderCompanions + 技能竖排 160×40 带头像 + banner + playEvents(events,use) 特效接线 + msgLb 移地图底部 outline2 + showCompanions 44px 头像 + showHelp 8 行文案更新）。**标题界面**解决「上来直接开始太突兀」，**同伴头像**解决「不知道伙伴干什么」，**技能特效**解决「不知道技能是否放出」，**左栏**解决「血条挡画面」，**摇杆**解决「操作太难受」。check:cocos 更新 2 条断言（VIEW_W=22/地图 placement MAP_X）+ **新增第 9 组 16 条**（含反向断言 !/SWIPE_MIN/），第 7/8 组原样保留。验证门：127 测试（魔塔 86 不变）/ typecheck 干净 / check:cocos ALL PASSED（assets **1704KB** = audio 1493 + png 7 + data 16 + **code 187**）/ build **60.8kb 未变**（preview 冻结）。**纯视图**（core/data/tests 未动）→ 无需 sync:cocos；无新建组件文件 → 无需 assets:cocos；cc.d.ts 桩无需补（tween/Graphics/UIOpacity/EventTouch/TOUCH_MOVE/update 全已有）。已回写 TECH §10.3/10.4/10.5/10.8/10.14/10.15 + STYLE UI 规格 + GDD 系统清单 + PORTING 包体 + DECISIONS 10 条 + 本文件 4.1/4.9/4.10/4.11/4.12。**下一轮**：先验微信构建（GUI 重填真实 AppID → audit:build → DevTools → 真机，摇杆/布局/特效手感尤其需验），或形象面板 128 组合 + 剧情 dialogue 接线。
 
 - 2026-12-03 F11 教学层实施（第七轮第二步，用户授权「只提交不 push，然后做 F11 教学层」）：question 拍板**教学层收获不带入 F10**（下行/跳过时重置为全新档，只保留 heroName/appearance/names/muted/musicOn/sfxOn），理由是保住 F10 已双证的预算数学与求解器断言。**本轮落地**：`FloorDef.tutorial?:boolean`；`core/floor.ts` 导出 `exploreAll`（教学层全图点亮无迷雾）；`START_FLOOR` 10→11 + `defaultSave(data, startFloor=START_FLOOR)` 可选参；`core/tower.ts` 加 `resetProgress` / descend 里 `if (from.tutorial) resetProgress` / exploreCurrent 教学分支 / 导出 `skipTutorial(save,data):TowerSaveData|null` / stairsDown 门改 `if (!floor.tutorial && !bossDefeated(...))`；**F11「入职培训室」21×11=231 格**（`dist/gen-f11.mjs` 生成器，biome golden、start(1,1)、bossId''、蛇形三带动线）；**教学怪「考勤蝙蝠」e11a (5,4) hp60/atk21/def13/exp0，复用现有 bat 精灵零新美术** —— 裸装 loss319≥300 不可胜、奋力一击 loss55 可胜（hp300→245），bestSkillCombo 推荐 qi3 的奋力一击而非 qi4 的背锅护盾，exp0 保证不升级；HP 教学靠这场强制掉血+便当/奶茶回血（不用机关，因 chaos brute 免疫漏洞未修）。**本轮发现的阻塞：solver 三处必须改**否则 F11 判 stuck —— ① mob 分支原传 `[]` 不用技能 → 教学怪堵死唯一通道，改用 `bestSkillCombo`（裸装能赢时返回 `[]`，F10 路径逐字不变）；② 楼梯分支原以 `bossDefeated` 为前置 → F11 bossId'' 恒 false，改 `stairsOpen = bossDefeated || !!floor.tutorial`，且**教学层 BFS 失败时 fall through 去拾补给/打怪**而非硬返回 stairsUnreachable；③ 楼梯 BFS 目标原只判 pos → 踩楼梯立即 descend 使目标永不成立（F10 能过是因 F9 缺失 descend 失败），改 `s.floor !== floor.id || pos===goal`。**视图**：MapView `updateCamera` 引入 `spanX/spanY = min(gw|gh, VIEW_W|VIEW_H)` 让小地图居中（原公式会贴左上角留大片黑边；大地图退化等价行为不变）；TowerManager 加 `skipBtn` 180×40@(0,330) 仅教学层 active + `doSkipTutorial` + 教学目标文案 + boot 教学提示 + showHelp 补 1 行 + **重开/死亡弹窗文案 F10→F11**。**测试**：新增 `atF10()` helper（`mkFloor` 工厂默认 id:10，约 20 处 `defaultSave(data)` + 18 处 F10 相关 `defaultSave(DATA)` 改走 helper，楼层无关 14 处不动）；`FLOORS[0]` 原被当 F10 用 5 处 → 改顶层常量 `F10/F11 = DATA.floors['10'|'11']` 按 id 取；`parseSave('{"version":2}').floor` 断言 10→11；新增 `describe('tower-tutorial')` **11 测试** → 魔塔 **86** / 全库 **127 全绿**。check:cocos **新增第 8 组 28 条断言（只增不减）**。验证门：sync:cocos copied=**6**、typecheck 干净、check:cocos ALL PASSED（136 metas / assets **1694KB** = audio 1493 + png 7 + data 16 + code 178）、build **60.8kb 未变**（preview 冻结）。**cc.d.ts 桩无需补、无新建组件文件故无需 assets:cocos**。**有意偏离 7 条**：收获不带入 F10 / 教学怪 exp0 / HP 教学靠战斗掉血非机关 / 复用 bat 精灵 / F10 无 stairsUp 致教学层单向不可回 / solver 三处改造属通用增强非 F11 hack / 小地图居中用 spanX/spanY 而非另建渲染路径。已回写 TECH §10.1/10.3/10.5/10.7/10.8 + **新 §10.14** + DECISIONS + GDD 教学层行 + STYLE UI 规格 + PORTING 包体 + 本文件 4.5/4.9/4.10/4.11。**下一轮**：形象面板 128 组合 + 剧情 dialogue 接线；再之后微信构建（GUI 重填真实 AppID）→ audit:build → DevTools → 真机；阶段 4 F9–F1 数据 + 其余 9 Boss 精灵；阶段 5 平衡精调（含陷阱免疫漏洞）。
 

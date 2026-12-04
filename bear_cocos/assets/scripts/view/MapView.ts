@@ -1,13 +1,13 @@
-import { _decorator, Component, Node, Sprite, SpriteFrame, UITransform } from 'cc';
-import type { FloorDef, FloorState, Pos, TowerGameData, TowerSaveData } from '../../core/tower-types';
+import { _decorator, Component, Graphics, Node, Sprite, SpriteFrame, UITransform, tween } from 'cc';
+import type { Dir, FloorDef, FloorState, Pos, TowerGameData, TowerSaveData } from '../../core/tower-types';
 import { has, isExplored } from '../../core/floor';
 import { tileFile } from '../../core/tile-art';
-import { mkNode } from './Ui';
+import { hex, mkLabel, mkNode, opacity } from './Ui';
 
 const { ccclass } = _decorator;
 
 export const CELL = 48;
-export const VIEW_W = 26;
+export const VIEW_W = 22;
 export const VIEW_H = 15;
 const HERO_PARTS = ['body', 'hair', 'gender'];
 
@@ -19,6 +19,7 @@ export class MapView extends Component {
   private entLayer!: Node;
   private heroLayer!: Node;
   private heroParts: Sprite[] = [];
+  private fx!: Node;
   private cells: Sprite[] = [];
   private entPool: Node[] = [];
   private cellKeys: string[] = [];
@@ -42,6 +43,7 @@ export class MapView extends Component {
       sp.sizeMode = Sprite.SizeMode.CUSTOM;
       this.heroParts.push(sp);
     }
+    this.fx = mkNode('fx', this.world, 0, 0, 0, 0);
   }
 
   setFrames(frames: Record<string, SpriteFrame>): void {
@@ -87,6 +89,60 @@ export class MapView extends Component {
 
   cellCenter(p: Pos): { x: number; y: number } {
     return { x: p.x * CELL + this.ox, y: -p.y * CELL + this.oy };
+  }
+
+  floatText(p: Pos, text: string, color: string): void {
+    const x = p.x * CELL;
+    const y = -p.y * CELL;
+    const n = mkNode('float', this.fx, 0, 0, x, y);
+    mkLabel(n, text, 16, color, 0, 0, { bold: true, outline: 2 });
+    const o = opacity(n, 255);
+    const pr = { t: 0 };
+    tween(pr)
+      .to(0.6, { t: 1 }, {
+        onUpdate: () => {
+          n.setPosition(x, y + pr.t * 36, 0);
+          o.opacity = Math.round(255 * (1 - pr.t));
+        },
+      })
+      .call(() => n.destroy())
+      .start();
+  }
+
+  burst(p: Pos, color: string): void {
+    const n = mkNode('burst', this.fx, 60, 60, p.x * CELL, -p.y * CELL);
+    const g = n.addComponent(Graphics);
+    g.lineWidth = 3;
+    g.strokeColor = hex(color);
+    const o = opacity(n, 255);
+    const pr = { r: 6 };
+    tween(pr)
+      .to(0.28, { r: 26 }, {
+        onUpdate: () => {
+          g.clear();
+          g.circle(0, 0, pr.r);
+          g.stroke();
+          o.opacity = Math.round(255 * (1 - pr.r / 26));
+        },
+      })
+      .call(() => n.destroy())
+      .start();
+  }
+
+  lunge(dir: Dir): void {
+    const dx = dir === 'left' ? -12 : dir === 'right' ? 12 : 0;
+    const dy = dir === 'up' ? 12 : dir === 'down' ? -12 : 0;
+    const bx = this.heroLayer.position.x;
+    const by = this.heroLayer.position.y;
+    const pr = { t: 0 };
+    tween(pr)
+      .to(0.14, { t: 1 }, {
+        onUpdate: () => {
+          const k = Math.sin(Math.PI * pr.t);
+          this.heroLayer.setPosition(bx + dx * k, by + dy * k, 0);
+        },
+      })
+      .start();
   }
 
   private updateCamera(pos: Pos): void {
