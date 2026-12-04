@@ -45,6 +45,7 @@ export function defaultSave(data: TowerGameData, startFloor: number = START_FLOO
     muted: false,
     musicOn: true,
     sfxOn: true,
+    joystickOpacity: 0.6,
   };
 }
 
@@ -158,6 +159,7 @@ export function parseSave(raw: string | null, data: TowerGameData): TowerSaveDat
       muted: typeof d.muted === 'boolean' ? d.muted : false,
       musicOn: typeof d.musicOn === 'boolean' ? d.musicOn : true,
       sfxOn: typeof d.sfxOn === 'boolean' ? d.sfxOn : true,
+      joystickOpacity: Math.max(0.1, Math.min(1, num(d.joystickOpacity, 0.6))),
     };
   } catch (e) {
     console.warn('tower save corrupted, reset to default', e);

@@ -247,6 +247,7 @@ export class UiKit {
   private dialogueText: Label | null = null;
   private dialogueSpeaker: Label | null = null;
   private dialogueDone: (() => void) | null = null;
+  private modalOpen = false;
 
   constructor(root: Node, w: number, h: number) {
     this.toastRoot = mkNode('toastRoot', root, w, h, 0, 0);
@@ -271,11 +272,13 @@ export class UiKit {
   }
 
   closeModal(): void {
+    this.modalOpen = false;
     clearNode(this.modalRoot);
   }
 
   private mask(): Node {
     clearNode(this.modalRoot);
+    this.modalOpen = true;
     const m = mkRect(this.modalRoot, 1280, 720, 0, 0, '#000000', 'mask');
     m.getComponent(Sprite)!.color = new Color(0, 0, 0, 170);
     return m;
@@ -411,5 +414,9 @@ export class UiKit {
 
   get dialogueActive(): boolean {
     return this.dialogueMask !== null;
+  }
+
+  get modalActive(): boolean {
+    return this.modalOpen;
   }
 }

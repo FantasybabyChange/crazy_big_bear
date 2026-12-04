@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import heroRaw from '../data/hero.json';
 import companionsRaw from '../data/companions.json';
 import equipsRaw from '../data/equips.json';
-import floorsRaw from '../data/floors.json';
+import floorIndexRaw from '../data/floors/index.json';
+import f11Raw from '../data/floors/f11.json';
+import f10Raw from '../data/floors/f10.json';
+import { assembleFloors } from '../core/floor-manifest';
+import type { FloorIndex } from '../core/floor-manifest';
 import { buildTowerData } from '../core/loader';
 import { bestSkillCombo, exploreCurrent, previewCombat, resolveCombat, skipTutorial, step } from '../core/tower';
 import { solveFloor } from '../core/solver';
@@ -47,7 +51,11 @@ import type {
 const HERO = heroRaw as unknown as HeroDef;
 const COMPANIONS = companionsRaw as unknown as CompanionDef[];
 const EQUIPS = equipsRaw as unknown as EquipDef[];
-const FLOORS = floorsRaw as unknown as FloorDef[];
+const FLOOR_INDEX = floorIndexRaw as unknown as FloorIndex;
+const FLOORS = assembleFloors(FLOOR_INDEX, {
+  f11: f11Raw as unknown as FloorDef,
+  f10: f10Raw as unknown as FloorDef,
+});
 const DATA = buildTowerData(HERO, COMPANIONS, EQUIPS, FLOORS);
 
 const stats = (hp: number, atk: number, def: number, qi = 10, hpMax = hp, qiMax = 10): TowerStats => ({
@@ -615,6 +623,7 @@ describe('tower-save', () => {
     expect(TOWER_SAVE_VERSION).toBe(4);
     expect(save.heroName).toBe('super bear');
     expect(save.appearance).toEqual({ gender: 'male', fur: 'gold', hair: 'flat' });
+    expect(save.joystickOpacity).toBe(0.6);
   });
 
   it('roundtrips through JSON', () => {
@@ -644,7 +653,7 @@ describe('tower-save', () => {
 
   it('guards hostile field values', () => {
     const save = parseSave(
-      '{"version":4,"level":999,"hp":"x","companions":["chaos","ghost",7],"appearance":{"fur":"neon","hair":"nope","gender":"female"},"cards":{"yellow":-5}}',
+      '{"version":4,"level":999,"hp":"x","companions":["chaos","ghost",7],"appearance":{"fur":"neon","hair":"nope","gender":"female"},"cards":{"yellow":-5},"joystickOpacity":9}',
       DATA,
     );
     expect(save.level).toBe(20);
@@ -654,6 +663,13 @@ describe('tower-save', () => {
     expect(save.appearance.hair).toBe('flat');
     expect(save.appearance.gender).toBe('female');
     expect(save.cards.yellow).toBe(0);
+    expect(save.joystickOpacity).toBe(1);
+  });
+
+  it('clamps joystick opacity and defaults missing values', () => {
+    expect(parseSave('{"version":4}', DATA).joystickOpacity).toBe(0.6);
+    expect(parseSave('{"version":4,"joystickOpacity":0}', DATA).joystickOpacity).toBe(0.1);
+    expect(parseSave('{"version":4,"joystickOpacity":"x"}', DATA).joystickOpacity).toBe(0.6);
   });
 
   it('cloneSave is deep enough to mutate safely', () => {
@@ -841,6 +857,7 @@ describe('tower-tutorial', () => {
     save.muted = true;
     save.musicOn = false;
     save.sfxOn = false;
+    save.joystickOpacity = 0.9;
     save.level = 3;
     save.exp = 12;
     save.hp = 120;
@@ -879,6 +896,7 @@ describe('tower-tutorial', () => {
     expect(s.muted).toBe(true);
     expect(s.musicOn).toBe(false);
     expect(s.sfxOn).toBe(false);
+    expect(s.joystickOpacity).toBe(0.9);
   });
 
   it('skipTutorial jumps straight to F10 with a fresh save', () => {

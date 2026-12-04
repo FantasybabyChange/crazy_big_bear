@@ -126,7 +126,11 @@ const gm = readFileSync(join(ASSETS, 'scripts/game/GameManager.ts'), 'utf8');
 const spriteBlock = gm.match(/SPRITES = \[([\s\S]*?)\]/)[1];
 for (const m of spriteBlock.matchAll(/'([^']+)'/g)) wanted.add(`sprites/${m[1]}/spriteFrame`);
 for (const n of ['bears', 'enemies', 'stages', 'story']) wanted.add(`data/${n}`);
-for (const n of ['hero', 'companions', 'equips', 'floors']) wanted.add(`data/${n}`);
+for (const n of ['hero', 'companions', 'equips']) wanted.add(`data/${n}`);
+const floorIndex = JSON.parse(readFileSync(join(ROOT, 'data/floors/index.json'), 'utf8'));
+wanted.add('data/floors/index');
+for (const id of floorIndex.order) wanted.add(`data/floors/f${id}`);
+wanted.add('bg/title-bg/spriteFrame');
 
 let spritePathBad = 0;
 for (const f of files) {
@@ -237,12 +241,17 @@ for (const f of all.filter((x) => x.endsWith('.png.meta'))) {
   const m = JSON.parse(readFileSync(f, 'utf8'));
   const tex = m.subMetas['6c48a'];
   const sf = m.subMetas.f9941;
-  if (tex.userData.minfilter !== 'nearest' || tex.userData.magfilter !== 'nearest') bad(`filter must be 'nearest' (3.8.8 TextureFilter has no POINT; 'point' yields undefined -> NaN sampler -> invisible sprite): ${relative(ASSETS, f)}`);
+  const rel = relative(ASSETS, f).split('\\').join('/');
+  const allowLinear = rel === 'resources/bg/title-bg.png.meta';
+  const filterOk = allowLinear
+    ? (tex.userData.minfilter === 'nearest' || tex.userData.minfilter === 'linear') && (tex.userData.magfilter === 'nearest' || tex.userData.magfilter === 'linear')
+    : tex.userData.minfilter === 'nearest' && tex.userData.magfilter === 'nearest';
+  if (!filterOk) bad(`filter must be 'nearest' (HD title-bg may be 'linear'; 3.8.8 TextureFilter has no POINT, 'point' yields NaN sampler -> invisible sprite): ${relative(ASSETS, f)}`);
   if (sf.name !== 'spriteFrame') bad(`spriteFrame sub-asset name wrong: ${relative(ASSETS, f)}`);
   if (sf.userData.trimType !== 'none') bad(`trimType not none: ${relative(ASSETS, f)}`);
   if (sf.userData.width !== sf.userData.rawWidth || sf.userData.height !== sf.userData.rawHeight) bad(`trimmed size: ${relative(ASSETS, f)}`);
 }
-ok('all sprites nearest-filtered, trimType none, full 16x16');
+ok('all sprites nearest-filtered (HD title-bg may be linear), trimType none, untrimmed');
 
 const dts = all.filter((f) => f.endsWith('.d.ts'));
 check(dts.length === 0, `no .d.ts inside assets (breaks Cocos script compile)${dts.length ? ': ' + dts.map((f) => relative(ASSETS, f)).join(', ') : ''}`);
@@ -266,11 +275,12 @@ const sizeOf = (d) => walk(d).filter((f) => !f.endsWith('.meta')).reduce((a, f) 
 const audio = sizeOf(join(RES, 'audio'));
 const sprites = sizeOf(join(RES, 'sprites'));
 const tiles = existsSync(join(RES, 'tiles')) ? sizeOf(join(RES, 'tiles')) : 0;
+const bg = existsSync(join(RES, 'bg')) ? sizeOf(join(RES, 'bg')) : 0;
 const data = sizeOf(join(RES, 'data'));
 const code = sizeOf(join(ASSETS, 'scripts')) + sizeOf(join(ASSETS, 'core'));
 const kb = (n) => `${(n / 1024).toFixed(0)}KB`;
-console.log(`  audio ${kb(audio)}  sprites ${kb(sprites)}  tiles ${kb(tiles)}  data ${kb(data)}  code ${kb(code)}`);
-const assets = audio + sprites + tiles + data + code;
+console.log(`  audio ${kb(audio)}  sprites ${kb(sprites)}  tiles ${kb(tiles)}  bg ${kb(bg)}  data ${kb(data)}  code ${kb(code)}`);
+const assets = audio + sprites + tiles + bg + data + code;
 console.log(`  assets total ${kb(assets)}; wechat main package limit 4096KB`);
 check(assets < 2048 * 1024, 'assets under 2MB, leaves room for trimmed engine');
 
@@ -349,7 +359,8 @@ for (const [p, label] of expectedFiles) {
 check(pngBad === 0, `${expectedFiles.length} pngs present and 16x16 (29 tiles + 18 hero layers + ${Object.keys(SPRITES).length} sprites)`);
 
 const entityKinds = [];
-const floorsData = JSON.parse(readFileSync(join(ROOT, 'data/floors.json'), 'utf8'));
+const floorsData = [];
+for (const id of floorIndex.order) floorsData.push(JSON.parse(readFileSync(join(ROOT, `data/floors/f${id}.json`), 'utf8')));
 for (const f of floorsData) for (const e of f.entities) if (e.enemy) entityKinds.push(e.enemy.kind);
 let bossBad = 0;
 for (const k of entityKinds) if (!SPRITES[k]) { bad(`entity sprite missing for kind '${k}'`); bossBad++; }
@@ -372,18 +383,19 @@ const typesSrc2 = readFileSync(join(ROOT, 'core/tower-types.ts'), 'utf8');
 check(/explored: string\[\]/.test(typesSrc2), 'FloorState.explored declared');
 
 const mvSrc = readFileSync(join(ASSETS, 'scripts/view/MapView.ts'), 'utf8');
-check(/export const VIEW_W = 22/.test(mvSrc) && /export const VIEW_H = 15/.test(mvSrc), 'MapView viewport 22x15 cells (1056x720 @ CELL 48, left panel takes 224px)');
-check(/export const CELL = 48/.test(mvSrc), 'CELL = 48');
+check(/export const VIEW_W = 22/.test(mvSrc) && /export const VIEW_H = 11/.test(mvSrc), 'MapView viewport 22x11 cells (1232x616 @ CELL 56, two-row top HUD band takes 96px)');
+check(/export const CELL = 56/.test(mvSrc), 'CELL = 56 (F6: bigger tiles, F11 21x11 still fits one screen)');
 check(/isExplored\(st, x, y\) &&/.test(mvSrc), 'tile render culls unexplored cells (fog)');
 check(/x >= x0 && x < x0 \+ VIEW_W/.test(mvSrc) && /y >= y0 && y < y0 \+ VIEW_H/.test(mvSrc), 'tile render culls out-of-viewport cells (no Mask, world larger than viewport)');
 check(/if \(!isExplored\(st, e\.pos\.x, e\.pos\.y\)\) continue;/.test(mvSrc), 'entity render culls unexplored cells');
 check(/this\.camX = Math\.min\(maxX, Math\.max\(0, pos\.x - Math\.floor\(VIEW_W \/ 2\)\)\)/.test(mvSrc), 'camera clamped to whole cells (integer snap keeps pixels crisp)');
 check(/setContentSize\(VIEW_W \* CELL, VIEW_H \* CELL\)/.test(mvSrc), 'MapView node sized to viewport, not full world');
 
-check(/VIEW_W \* CELL, VIEW_H \* CELL, MAP_X, 0/.test(tm), 'TowerManager places map at 1056x720 viewport offset by MAP_X (left panel layout)');
+check(/VIEW_W \* CELL, VIEW_H \* CELL, 0, MAP_Y/.test(tm), 'TowerManager places map at 1232x616 viewport below the two-row top HUD band (layout F6)');
 check(/private showMenu\(\)/.test(tm) && /private showEquip\(\)/.test(tm) && /private showInventory\(\)/.test(tm) && /private showCompanions\(\)/.test(tm) && /private showHelp\(\)/.test(tm), 'equipment/inventory/companions/help moved into modal popups (no persistent right panel)');
-check(/private skillRow!: Node/.test(tm) && /availableSkills/.test(tm), 'skill row always visible, rebuilt from availableSkills');
-check(/private showCombatPreview/.test(tm) && /bestSkillCombo/.test(tm), 'tap-enemy shows combat preview with recommended skill combo');
+check(/const toggles: \{ btn: Btn; skill: TowerSkillDef \}\[\]/.test(tm) && /availableSkills/.test(tm), 'skills are toggleable buttons inside the combat popup, rebuilt from availableSkills');
+check(!/skillRow/.test(tm), 'persistent skill row removed (skills pop up on monster bump)');
+check(/private showCombatPreview/.test(tm) && /bestSkillCombo/.test(tm), 'tap-enemy shows combat preview with recommended skill combo preselected');
 check(/exploreCurrent\(this\.save, this\.data\)/.test(tm), 'TowerManager lights spawn area on boot and reset');
 const miSrc = readFileSync(join(ASSETS, 'scripts/view/MoveInput.ts'), 'utf8');
 check(/clickedThisFrame/.test(miSrc), 'MoveInput skips tap when a HUD button consumed the click (overlay HUD sits above map)');
@@ -421,30 +433,132 @@ check(/const combo = bestSkillCombo\(stats, en, owned\)/.test(solverSrc) && /fig
 
 const f11 = floorsData.find((f) => f.id === 11);
 check(!!f11 && f11.tutorial === true && f11.bossId === '', 'F11 present, flagged tutorial, no boss');
-check(!!f11 && f11.w === 21 && f11.h === 11, 'F11 is a 21x11 minimap (231 cells, fits inside the 22x15 viewport)');
+check(!!f11 && f11.w === 21 && f11.h === 11, 'F11 is a 21x11 minimap (231 cells, fits inside the 22x11 viewport)');
 check(!!f11 && f11.grid.length === 11 && f11.grid.every((r) => r.length === 21), 'F11 grid rows all 21 chars, 11 rows');
 check(!!f11 && f11.biome === 'golden' && f11.start.x === 1 && f11.start.y === 1, 'F11 reuses the golden biome and starts at 1,1');
 const teach = f11 ? f11.entities.find((e) => e.id === 'e11a') : null;
 check(!!teach && teach.enemy.hp === 60 && teach.enemy.atk === 21 && teach.enemy.def === 13 && teach.enemy.exp === 0, 'teaching enemy 60/21/13 exp0: bare loss 319 (lethal), heroStrike loss 55 (forces skill use, grants no level)');
 check(!!teach && teach.pos.x === 5 && teach.pos.y === 4 && f11.grid[4][5] === '.', 'teaching enemy sits on the only passage between the two teaching bands');
-check(floorsData[0].id === 11 && floorsData.some((f) => f.id === 10), 'floors.json ordered F11 then F10');
+check(floorsData[0].id === 11 && floorsData.some((f) => f.id === 10), 'floor index ordered F11 then F10');
 
-console.log('9. playtest UX round: joystick, title, portraits, skill vfx, left panel');
-check(/const PANEL_W = 224/.test(tm) && /const MAP_X = 112/.test(tm), 'left panel 224px wide, map offset MAP_X=112 (224+1056=1280)');
-check(/mkNode\('panel', root, PANEL_W, 720, -528, 0\)/.test(tm), 'panel node spans full height at left edge, HUD no longer overlays the map');
+console.log('9. layout F2: two-row top HUD band, dynamic joystick, in-band icons, combat-popup skills');
+check(/const TOP_H = 96/.test(tm) && /const MAP_Y = -48/.test(tm), 'two-row top HUD band 96px, map centre MAP_Y=-48 (720-96=624, map 616 centred with 4px gaps)');
+check(/mkNode\('topBar', root, 1280, TOP_H, 0, 312\)/.test(tm), 'topBar spans full width at the top edge (HUD lives in the black band, not over the map)');
+check(/mkLabel\(bar, '', 15, T\.goldHi, -555, 24/.test(tm) && /mkLabel\(bar, '', 15, T\.goldHi, -540, -24/.test(tm), 'row1 holds floor label, row2 holds the hero stat block on the left');
+check(/mkLabel\(bar, '', 12, T\.textDim, 330, -24/.test(tm) && /mkNode\('companions', bar, 140, 40, 570, -24\)/.test(tm), 'keycards stay left of the divider, companion portraits sit in the right icon column');
+check(/mkRect\(bar, 1280, TOP_H, 0, 0, T\.ink, 'bg'\)/.test(tm) && /mkRect\(bar, 1280, TOP_H \/ 2, 0, TOP_H \/ 4, T\.bgPanel, 'row1bg'\)/.test(tm), 'row1 (floor/goal/menu row) uses the green panel colour, row2 stays pure black (F5)');
+check(!/T\.gold, 'edge'/.test(tm) && !/T\.gold, 'divider'/.test(tm), 'no drawn divider lines: rows are separated by colour blocks only (F5)');
+const bgPng = join(RES, 'bg', 'title-bg.png');
+const bgBuf = existsSync(bgPng) ? readFileSync(bgPng) : null;
+const bgW = bgBuf ? bgBuf.readUInt32BE(16) : 0;
+const bgH = bgBuf ? bgBuf.readUInt32BE(20) : 0;
+const bgPixel = bgW === 160 && bgH === 90;
+const bgHd = bgW >= 1280 && bgH >= 720 && bgW * 9 === bgH * 16;
+check(!!bgBuf && (bgPixel || bgHd), `title background is 160x90 pixel placeholder (x8) or >=1280x720 16:9 HD import (got ${bgW}x${bgH})`);
+const bgFilter = bgBuf ? JSON.parse(readFileSync(bgPng + '.meta', 'utf8')).subMetas['6c48a'].userData.minfilter : '';
+check(bgHd ? bgFilter === 'linear' : bgFilter === 'nearest', `title-bg filter matches source: HD=linear, pixel placeholder=nearest (got ${bgFilter})`);
+check(/loadFrame\('bg:title', 'bg\/title-bg\/spriteFrame'\)/.test(tm) && /this\.frames\['bg:title'\]/.test(tm), 'title screen paints the fullscreen background sprite (F7 pixel placeholder / F8 HD import)');
+check(!/PANEL_W|MAP_X|mkNode\('panel'/.test(tm), 'left panel removed (layout F is a full-width map)');
 check(/private buildJoystick/.test(miSrc) && /TOUCH_MOVE/.test(miSrc) && /JOY_INTERVAL/.test(miSrc), 'MoveInput builds a virtual joystick with touch-move tracking and auto-repeat');
+check(/JOY_HALF_X = 640/.test(miSrc) && /p\.x < JOY_HALF_X/.test(miSrc), 'dynamic joystick: left-half touch spawns the stick at the fingertip');
+check(/setJoyOpacity/.test(miSrc) && /setActive/.test(miSrc), 'joystick opacity is configurable and input is gated by the playing state');
+check(/\.to\(0\.18, \{ opacity: 0 \}\)/.test(miSrc), 'joystick fades out on release');
 check(/update\(dt: number\)/.test(miSrc) && /repeatPaused/.test(miSrc), 'joystick auto-repeat runs in update and pauses when a step is blocked (no toast spam)');
 check(!/SWIPE_MIN/.test(miSrc), 'swipe-to-move removed (joystick + tap replace it)');
 check(/onDir: \(d: Dir\) => boolean/.test(miSrc) && /private doMove\(dir: Dir, skills\?: TowerSkillDef\[\]\): boolean/.test(tm), 'doMove reports moved so the joystick can stop repeating on block');
 check(/private playing = false/.test(tm) && /private showTitle\(\)/.test(tm) && /private startGame\(fresh: boolean\)/.test(tm), 'title screen gates gameplay behind a playing flag (no abrupt cold start)');
 check(/this\.hasSave = !!raw/.test(tm) && /继续冒险/.test(tm) && /开始游戏/.test(tm), 'title offers continue when a save exists, fresh start otherwise');
-check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in a HUD row');
-check(/this\.mkPortrait\(this\.skillRow, sk\.owner/.test(tm), 'each skill button shows its owner portrait (hero body or companion species)');
+check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in HUD row2 right');
 check(/this\.mkPortrait\(box, c\.id/.test(tm), 'companion popup shows portraits alongside passive/skill text');
 check(/floatText\(p: Pos/.test(mvSrc) && /burst\(p: Pos/.test(mvSrc) && /lunge\(dir: Dir/.test(mvSrc), 'MapView exposes cell-anchored float text, hit burst and hero lunge vfx');
 check(/private banner\(text: string, color: string\)/.test(tm) && /this\.map\.burst\(this\.save\.pos/.test(tm) && /this\.map\.floatText\(this\.save\.pos/.test(tm), 'combat triggers burst + damage float + skill-name banner so skill use is visible');
 check(/private playEvents\(events: TowerEvent\[\], use: TowerSkillDef\[\]\)/.test(tm) && /use\.map\(\(s\) => s\.name\)\.join/.test(tm), 'playEvents receives the used skills and banners their names');
-check(/左下摇杆按住连走/.test(tm), 'help copy describes the joystick control scheme');
+check(/左半屏按住浮现摇杆/.test(tm), 'help copy describes the dynamic joystick control scheme');
+check(/private showMsg\(text: string\)/.test(tm) && /Tween\.stopAllByTarget\(this\.msgO\)/.test(tm), 'event feed floats on the map bottom row and fades out (no permanent text over the play area)');
+check(/mkButton\(bar, '≡', 40, 40, 604, 24/.test(tm) && /mkButton\(bar, '跳', 40, 40, 556, 24/.test(tm), 'menu and skip shrink to 40x40 icons in HUD row1 far right');
+check(/joystickOpacity: Math\.max\(0\.1, Math\.min\(1, num\(d\.joystickOpacity, 0\.6\)\)\)/.test(saveSrc), 'parseSave clamps joystickOpacity to 0.1..1 with 0.6 default');
+check(/摇杆透明度/.test(tm) && /setJoyOpacity\(v\)/.test(tm), 'menu popup exposes joystick opacity presets');
+check(/返回主界面/.test(tm) && /this\.playing = false; this\.ui\.closeModal\(\); this\.showTitle\(\)/.test(tm), 'menu can return to the title screen (persist + playing=false + closeModal + showTitle)');
+check(/get modalActive/.test(uiSrc), 'UiKit exposes modalActive so moves are ignored while a popup is open');
+check(/if \(!skills\) \{/.test(tm) && /this\.showCombatPreview\(ent\.enemy, dir\)/.test(tm), 'bumping a monster opens the combat popup instead of fighting bare (skills chosen there)');
+
+console.log('10. P1 layered floor data + terminology rename');
+const FLOORS_DIR = join(ROOT, 'data/floors');
+check(!existsSync(join(ROOT, 'data/floors.json')), 'monolithic data/floors.json removed (one file per floor + index)');
+check(existsSync(join(FLOORS_DIR, 'index.json')), 'data/floors/index.json manifest present');
+check(floorIndex.version === 1 && Array.isArray(floorIndex.order) && floorIndex.order.length > 0, 'index declares version 1 and a non-empty order');
+let layerBad = 0;
+const layerNames = new Set();
+for (const id of floorIndex.order) {
+  const name = `f${id}`;
+  layerNames.add(`${name}.json`);
+  const p = join(FLOORS_DIR, `${name}.json`);
+  if (!existsSync(p)) { bad(`floor file missing for index id ${id}: data/floors/${name}.json`); layerBad++; continue; }
+  const f = JSON.parse(readFileSync(p, 'utf8'));
+  if (Array.isArray(f)) { bad(`floor file must hold one FloorDef object, not an array: ${name}.json`); layerBad++; }
+  if (f.id !== id) { bad(`floor id mismatch: ${name}.json declares ${f.id}, index says ${id}`); layerBad++; }
+  if (!Array.isArray(f.grid) || f.grid.length !== f.h || !f.grid.every((r) => r.length === f.w)) { bad(`floor grid does not match w/h: ${name}.json`); layerBad++; }
+}
+for (const f of readdirSync(FLOORS_DIR)) {
+  if (f === 'index.json') continue;
+  if (!layerNames.has(f)) { bad(`orphan floor file not listed in index: data/floors/${f}`); layerBad++; }
+}
+check(layerBad === 0, `${floorIndex.order.length} floor files match the index one-to-one (id + grid w/h verified, no orphans)`);
+
+const manifestSrc = readFileSync(join(ROOT, 'core/floor-manifest.ts'), 'utf8');
+check(/export interface FloorIndex/.test(manifestSrc) && /export const FLOOR_INDEX_VERSION = 1/.test(manifestSrc), 'core/floor-manifest declares FloorIndex + FLOOR_INDEX_VERSION');
+check(/export function floorFile\(id: number\): string/.test(manifestSrc) && /return 'f' \+ id;/.test(manifestSrc), 'floorFile is the single naming convention shared by loader, tests and this gate');
+check(/export function assembleFloors\(index: FloorIndex, files: Record<string, FloorDef>\): FloorDef\[\]/.test(manifestSrc), 'assembleFloors keeps the FloorDef[] contract so buildTowerData is unchanged');
+check(/out\.push\(f\);/.test(manifestSrc) && !/\[\.\.\./.test(manifestSrc), 'assembleFloors builds the array with a for-loop push (no spread, wechat ES5 safe)');
+check(/duplicate floor in index/.test(manifestSrc) && /floor file missing/.test(manifestSrc) && /floor id mismatch/.test(manifestSrc), 'assembleFloors rejects duplicate/missing/mismatched floors instead of silently dropping them');
+check(/floors: floors\.reduce/.test(readFileSync(join(ROOT, 'core/loader.ts'), 'utf8')), 'buildTowerData signature untouched (preview also imports core/loader)');
+
+check(/loadJson<FloorIndex>\('data\/floors\/index'\)/.test(tm), 'TowerManager loads the floor index first');
+check(/'data\/floors\/' \+ floorFile\(index\.order\[i\]\)/.test(tm) && /assembleFloors\(index, files\)/.test(tm), 'TowerManager loads each floor file in parallel then assembles via core/floor-manifest');
+check(!/loadJson<FloorDef\[\]>\('data\/floors'\)/.test(tm), 'TowerManager no longer loads the removed monolithic floors array');
+const testSrc = readFileSync(join(ROOT, 'tests/tower.test.ts'), 'utf8');
+check(/from '\.\.\/data\/floors\/index\.json'/.test(testSrc) && /from '\.\.\/data\/floors\/f11\.json'/.test(testSrc) && /from '\.\.\/data\/floors\/f10\.json'/.test(testSrc), 'tests import the index plus each floor file (adding a floor = adding one import)');
+check(/assembleFloors\(FLOOR_INDEX, \{/.test(testSrc) && !/from '\.\.\/data\/floors\.json'/.test(testSrc), 'tests assemble floors through the same core path as the runtime');
+
+const LEGACY = String.fromCharCode(0x9b54, 0x5854);
+let termBad = 0;
+for (const f of compiled) {
+  if (readFileSync(f, 'utf8').includes(LEGACY)) { bad(`legacy tower term still in compiled code: ${relative(ASSETS, f)}`); termBad++; }
+}
+for (const dir of ['core', 'data', 'tests', 'tools', 'preview', 'platform']) {
+  const p = join(ROOT, dir);
+  if (!existsSync(p)) continue;
+  for (const f of walk(p)) {
+    if (!/\.(ts|mjs|json)$/.test(f)) continue;
+    if (readFileSync(f, 'utf8').includes(LEGACY)) { bad(`legacy tower term still in ${relative(ROOT, f)}`); termBad++; }
+  }
+}
+check(termBad === 0, 'legacy tower term gone from all code/data/tests/tools (current wording is sweatshop / grid-exploration)');
+check(/网格探索解谜/.test(tm) && /清空当前血汗工厂进度/.test(tm) && /清空血汗工厂进度/.test(tm), 'title subtitle and reset popups use the renamed wording');
+
+const docTargets = [
+  ['docs/GDD.md', null],
+  ['docs/STYLE.md', null],
+  ['docs/PORTING.md', null],
+  ['docs/DESIGN.md', '## 讨论记录'],
+  ['docs/TECH.md', '### 10.10'],
+];
+let docBad = 0;
+for (const [rel, boundary] of docTargets) {
+  const lines = readFileSync(join(ROOT, rel), 'utf8').split('\n');
+  let end = lines.length;
+  if (boundary) {
+    const idx = lines.findIndex((l) => l.startsWith(boundary));
+    if (idx < 0) { bad(`${rel}: history boundary '${boundary}' not found`); docBad++; continue; }
+    end = idx;
+  }
+  if (lines.slice(0, end).join('\n').includes(LEGACY)) { bad(`${rel}: legacy term still in the current section`); docBad++; }
+  if (boundary && !lines.slice(end).join('\n').includes(LEGACY)) { bad(`${rel}: historical section lost its original wording`); docBad++; }
+}
+const decisions = readFileSync(join(ROOT, 'docs/DECISIONS.md'), 'utf8');
+if (!decisions.includes(LEGACY)) { bad('docs/DECISIONS.md: historical decisions must keep the original wording'); docBad++; }
+if (!/术语改名/.test(decisions)) { bad('docs/DECISIONS.md: terminology rename decision not recorded'); docBad++; }
+check(docBad === 0, 'docs renamed in current sections only; DECISIONS / DESIGN 讨论记录 / TECH 10.10+ keep the original term');
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);

@@ -12,6 +12,8 @@ import {
   Sprite,
   SpriteFrame,
   Texture2D,
+  Tween,
+  UIOpacity,
   UITransform,
   game,
   input,
@@ -20,6 +22,8 @@ import {
   view,
 } from 'cc';
 import { bossDefeated, entityAt, floorOf, stateOf } from '../../core/floor';
+import { assembleFloors, floorFile } from '../../core/floor-manifest';
+import type { FloorIndex } from '../../core/floor-manifest';
 import { buildTowerData } from '../../core/loader';
 import { EQUIP_SLOTS, availableSkills, computeStats, useDrink } from '../../core/progress';
 import { bestSkillCombo, exploreCurrent, previewCombat, skipTutorial, step } from '../../core/tower';
@@ -53,15 +57,15 @@ import { createStorage } from '../platform/storage';
 import type { StorageAdapter } from '../platform/storage';
 import { CELL, MapView, VIEW_H, VIEW_W } from '../view/MapView';
 import { MoveInput } from '../view/MoveInput';
-import { T, UiKit, clearNode, hex, mkButton, mkLabel, mkNode, mkRect, onBtn, opacity, setBtnEnabled, whiteFrame } from '../view/Ui';
+import { T, UiKit, clearNode, hex, mkButton, mkLabel, mkNode, mkRect, onBtn, opacity, whiteFrame } from '../view/Ui';
 import type { Btn } from '../view/Ui';
 import { AudioMgr } from './AudioMgr';
 
 const { ccclass } = _decorator;
 const LEFT = HorizontalTextAlignment.LEFT;
 
-const PANEL_W = 224;
-const MAP_X = 112;
+const TOP_H = 96;
+const MAP_Y = -48;
 
 const COMBAT_BLOCK_TEXT: Record<string, string> = {
   noDamage: '攻击不破防',
@@ -106,16 +110,13 @@ export class TowerManager extends Component {
   private qiLb!: Label;
   private goalLb!: Label;
   private msgLb!: Label;
+  private msgO!: UIOpacity;
   private hpBar!: Bar;
   private qiBar!: Bar;
   private menuBtn!: Btn;
   private skipBtn!: Btn;
   private companionRow!: Node;
   private companionKey = '';
-  private skillRow!: Node;
-  private skillBtns: { btn: Btn; skill: TowerSkillDef }[] = [];
-  private skillKey = '';
-  private selected: TowerSkillDef[] = [];
 
   onLoad(): void {
     view.setDesignResolutionSize(1280, 720, ResolutionPolicy.SHOW_ALL);
@@ -158,39 +159,44 @@ export class TowerManager extends Component {
     root.getComponent(UITransform)!.setContentSize(1280, 720);
     mkRect(root, 1280, 720, 0, 0, T.ink, 'bg');
 
-    const mv = mkNode('mapView', root, VIEW_W * CELL, VIEW_H * CELL, MAP_X, 0);
+    const mv = mkNode('mapView', root, VIEW_W * CELL, VIEW_H * CELL, 0, MAP_Y);
     this.map = mv.addComponent(MapView);
     this.moveInput = mv.addComponent(MoveInput);
 
-    const panel = mkNode('panel', root, PANEL_W, 720, -528, 0);
-    mkRect(panel, PANEL_W, 720, 0, 0, T.bgPanel, 'bg');
-    mkRect(panel, 2, 720, PANEL_W / 2 - 1, 0, T.gold, 'edge');
+    const bar = mkNode('topBar', root, 1280, TOP_H, 0, 312);
+    mkRect(bar, 1280, TOP_H, 0, 0, T.ink, 'bg');
+    mkRect(bar, 1280, TOP_H / 2, 0, TOP_H / 4, T.bgPanel, 'row1bg');
 
-    this.floorLb = mkLabel(panel, '', 16, T.goldHi, 0, 336, { w: 200, bold: true });
-    this.cardLb = mkLabel(panel, '', 12, T.textDim, 0, 312, { w: 200 });
-    this.nameLb = mkLabel(panel, '', 18, T.goldHi, 0, 284, { w: 200, bold: true });
-    this.statLb = mkLabel(panel, '', 14, T.text, 0, 260, { w: 200 });
-    this.hpBar = this.mkBar(panel, 196, 16, 0, 234, T.green);
-    this.hpLb = mkLabel(panel, '', 12, T.textHi, 0, 234, { w: 196 });
-    this.qiBar = this.mkBar(panel, 196, 12, 0, 212, T.blue);
-    this.qiLb = mkLabel(panel, '', 11, T.textHi, 0, 212, { w: 196 });
-    this.goalLb = mkLabel(panel, '', 12, T.green, 0, 186, { w: 200, align: LEFT });
-
-    this.companionRow = mkNode('companions', panel, 200, 40, 0, 150);
-    this.skillRow = mkNode('skills', panel, 200, 230, 0, 20);
-
-    this.menuBtn = mkButton(panel, '菜单', 200, 36, 0, -110, { size: 15 });
+    this.floorLb = mkLabel(bar, '', 15, T.goldHi, -555, 24, { w: 170, bold: true, align: LEFT });
+    this.goalLb = mkLabel(bar, '', 12, T.green, 370, 24, { w: 280, align: LEFT });
+    this.menuBtn = mkButton(bar, '≡', 40, 40, 604, 24, { size: 22 });
     onBtn(this.menuBtn, () => this.showMenu());
-    this.skipBtn = mkButton(panel, '跳过教学', 200, 36, 0, -152, { size: 15 });
+    this.skipBtn = mkButton(bar, '跳', 40, 40, 556, 24, { size: 16 });
     onBtn(this.skipBtn, () => this.doSkipTutorial());
     this.skipBtn.node.active = false;
 
-    const joySlot = mkNode('joySlot', panel, 160, 160, 0, -262);
-    this.moveInput.init(this.map, (d) => this.doMove(d), (p) => this.doTap(p), joySlot);
+    this.nameLb = mkLabel(bar, '', 15, T.goldHi, -540, -24, { w: 160, bold: true });
+    this.statLb = mkLabel(bar, '', 13, T.text, -360, -24, { w: 170 });
+    this.hpBar = this.mkBar(bar, 150, 14, -180, -24, T.green);
+    this.hpLb = mkLabel(bar, '', 11, T.textHi, -180, -24, { w: 150 });
+    this.qiBar = this.mkBar(bar, 110, 10, -30, -24, T.blue);
+    this.qiLb = mkLabel(bar, '', 10, T.textHi, -30, -24, { w: 110 });
+    this.cardLb = mkLabel(bar, '', 12, T.textDim, 330, -24, { w: 160 });
+    this.companionRow = mkNode('companions', bar, 140, 40, 570, -24);
 
-    this.msgLb = mkLabel(root, '', 13, T.textHi, MAP_X, -336, { w: 1000, wrap: true, align: LEFT, outline: 2 });
+    this.moveInput.init(this.map, (d) => this.doMove(d), (p) => this.doTap(p), mv);
+
+    this.msgLb = mkLabel(root, '', 13, T.textHi, 0, -336, { w: 1000, wrap: true, align: LEFT, outline: 2 });
+    this.msgO = opacity(this.msgLb.node, 0);
 
     this.ui = new UiKit(root, 1280, 720);
+  }
+
+  private showMsg(text: string): void {
+    this.msgLb.string = text;
+    Tween.stopAllByTarget(this.msgO);
+    this.msgO.opacity = 255;
+    tween(this.msgO).delay(2).to(0.4, { opacity: 0 }).start();
   }
 
   private loadJson<T>(path: string): Promise<T> {
@@ -249,13 +255,20 @@ export class TowerManager extends Component {
   }
 
   private async loadAll(): Promise<void> {
-    const [hero, companions, equips, floors] = await Promise.all([
+    const [hero, companions, equips, index] = await Promise.all([
       this.loadJson<HeroDef>('data/hero'),
       this.loadJson<CompanionDef[]>('data/companions'),
       this.loadJson<EquipDef[]>('data/equips'),
-      this.loadJson<FloorDef[]>('data/floors'),
+      this.loadJson<FloorIndex>('data/floors/index'),
     ]);
-    this.data = buildTowerData(hero, companions, equips, floors);
+    const floorJobs: Promise<FloorDef>[] = [];
+    for (let i = 0; i < index.order.length; i++) {
+      floorJobs.push(this.loadJson<FloorDef>('data/floors/' + floorFile(index.order[i])));
+    }
+    const loaded = await Promise.all(floorJobs);
+    const files: Record<string, FloorDef> = {};
+    for (let i = 0; i < loaded.length; i++) files[floorFile(index.order[i])] = loaded[i];
+    this.data = buildTowerData(hero, companions, equips, assembleFloors(index, files));
 
     const jobs: Promise<void>[] = [];
     const tiles = this.tileNames();
@@ -265,6 +278,7 @@ export class TowerManager extends Component {
     for (let i = 0; i < GENDER_IDS.length; i++) jobs.push(this.loadFrame('hero:gender-' + GENDER_IDS[i], `sprites/hero/gender-${GENDER_IDS[i]}/spriteFrame`));
     const kinds = this.entityKinds();
     for (let i = 0; i < kinds.length; i++) jobs.push(this.loadFrame('ent:' + kinds[i], `sprites/${kinds[i]}/spriteFrame`));
+    jobs.push(this.loadFrame('bg:title', 'bg/title-bg/spriteFrame'));
     await Promise.all(jobs);
     await this.audio.load();
     this.map.setFrames(this.frames);
@@ -298,14 +312,22 @@ export class TowerManager extends Component {
     }
     const t = mkNode('title', root, 1280, 720, 0, 0);
     this.titleRoot = t;
-    mkRect(t, 1280, 720, 0, 0, T.bgDeep, 'bg');
+    const bgN = mkNode('bg', t, 1280, 720, 0, 0);
+    const bgSp = bgN.addComponent(Sprite);
+    bgSp.sizeMode = Sprite.SizeMode.CUSTOM;
+    const bgSf = this.frames['bg:title'];
+    if (bgSf) bgSp.spriteFrame = bgSf;
+    else {
+      bgSp.spriteFrame = whiteFrame();
+      bgSp.color = hex(T.bgDeep);
+    }
     const swallow = (e: EventTouch) => {
       e.propagationStopped = true;
     };
     t.on(Node.EventType.TOUCH_START, swallow, this);
     t.on(Node.EventType.TOUCH_END, swallow, this);
     mkLabel(t, '疯狂大熊', 54, T.goldHi, 0, 210, { w: 900, bold: true, outline: 3 });
-    mkLabel(t, '逃离蜂蜜血汗工厂 · 魔塔网格探索', 20, T.textDim, 0, 160, { w: 900 });
+    mkLabel(t, '逃离蜂蜜血汗工厂 · 网格探索解谜', 20, T.textDim, 0, 160, { w: 900 });
     const hero = mkNode('heroPreview', t, 128, 128, 0, 60);
     const parts = ['body-' + this.save.appearance.fur, 'hair-' + this.save.appearance.hair, 'gender-' + this.save.appearance.gender];
     for (let i = 0; i < parts.length; i++) {
@@ -321,7 +343,7 @@ export class TowerManager extends Component {
       onBtn(cont, () => this.startGame(false));
       y -= 66;
       const fresh = mkButton(t, '重新开始', 280, 48, 0, y, { size: 17 });
-      onBtn(fresh, () => this.ui.modal('重新开始', '清空当前魔塔进度，从 F11 教学层重新出发。', '确认重开', () => this.startGame(true)));
+      onBtn(fresh, () => this.ui.modal('重新开始', '清空当前血汗工厂进度，从 F11 教学层重新出发。', '确认重开', () => this.startGame(true)));
       y -= 60;
     } else {
       const start = mkButton(t, '开始游戏', 280, 54, 0, y, { primary: true, size: 20 });
@@ -336,6 +358,7 @@ export class TowerManager extends Component {
       this.toggleMute();
       this.showTitle();
     });
+    this.moveInput.setActive(false);
     this.ui.toastRoot.setSiblingIndex(root.children.length - 1);
     this.ui.modalRoot.setSiblingIndex(root.children.length - 1);
     this.ui.dialogueRoot.setSiblingIndex(root.children.length - 1);
@@ -346,6 +369,8 @@ export class TowerManager extends Component {
     exploreCurrent(this.save, this.data);
     this.persist();
     this.playing = true;
+    this.moveInput.setActive(true);
+    this.moveInput.setJoyOpacity(this.save.joystickOpacity);
     if (this.titleRoot) {
       this.titleRoot.removeFromParent();
       this.titleRoot.destroy();
@@ -357,7 +382,7 @@ export class TowerManager extends Component {
     this.companionKey = '';
     this.refresh();
     const f = floorOf(this.data, this.save.floor);
-    if (f && f.tutorial) this.msgLb.string = '教学层：先练移动与气力，撞怪前点选技能';
+    if (f && f.tutorial) this.showMsg('教学层：左半屏按住移动，撞怪弹出技能选择');
   }
 
   private persist(): void {
@@ -374,7 +399,6 @@ export class TowerManager extends Component {
     this.skipBtn.node.active = !!floor.tutorial;
     this.renderHud(floor);
     this.renderCompanions();
-    this.renderSkills();
   }
 
   private renderHud(floor: FloorDef): void {
@@ -409,55 +433,15 @@ export class TowerManager extends Component {
     if (key === this.companionKey) return;
     this.companionKey = key;
     clearNode(this.companionRow);
-    if (!ids.length) {
-      mkLabel(this.companionRow, '尚未营救同伴', 12, T.textDim, 0, 0, { w: 200 });
-      return;
-    }
-    const size = 32;
-    const gap = 8;
+    if (!ids.length) return;
+    const size = 30;
+    const gap = 6;
     const total = ids.length * size + (ids.length - 1) * gap;
     let x = -total / 2 + size / 2;
     for (let i = 0; i < ids.length; i++) {
       this.mkPortrait(this.companionRow, ids[i], size, x, 0);
       x += size + gap;
     }
-  }
-
-  private renderSkills(): void {
-    const skills = availableSkills(this.save, this.data);
-    const key = skills.map((s) => s.id).join(',');
-    if (key !== this.skillKey) {
-      this.skillKey = key;
-      clearNode(this.skillRow);
-      this.skillBtns = [];
-      const bh = 40;
-      const gap = 6;
-      const total = skills.length * bh + (skills.length - 1) * gap;
-      let y = total / 2 - bh / 2;
-      for (let i = 0; i < skills.length; i++) {
-        const sk = skills[i];
-        const btn = mkButton(this.skillRow, `${sk.name}  ${sk.qiCost}气`, 160, bh, 16, y, { size: 13 });
-        onBtn(btn, () => this.toggleSkill(sk));
-        this.mkPortrait(this.skillRow, sk.owner, 30, -84, y);
-        this.skillBtns.push({ btn, skill: sk });
-        y -= bh + gap;
-      }
-    }
-    this.selected = this.selected.filter((s) => skills.some((k) => k.id === s.id));
-    for (let i = 0; i < this.skillBtns.length; i++) {
-      const sb = this.skillBtns[i];
-      const on = this.selected.some((s) => s.id === sb.skill.id);
-      sb.btn.face.getComponent(Sprite)!.color = hex(on ? T.goldHi : T.woodBtn);
-      sb.btn.label.color = hex(on ? T.ink : T.textHi);
-      setBtnEnabled(sb.btn, true);
-    }
-  }
-
-  private toggleSkill(sk: TowerSkillDef): void {
-    const idx = this.selected.findIndex((s) => s.id === sk.id);
-    if (idx >= 0) this.selected.splice(idx, 1);
-    else this.selected.push(sk);
-    this.renderSkills();
   }
 
   private blockText(b: BlockInfo | null): string {
@@ -476,8 +460,22 @@ export class TowerManager extends Component {
 
   private doMove(dir: Dir, skills?: TowerSkillDef[]): boolean {
     if (!this.ready || !this.playing) return false;
+    if (this.ui.modalActive || this.ui.dialogueActive) return false;
     this.lastDir = dir;
-    const use = skills ?? this.selected;
+    if (!skills) {
+      const floor = floorOf(this.data, this.save.floor);
+      if (floor) {
+        const st = stateOf(this.save, floor.id);
+        const nx = this.save.pos.x + (dir === 'left' ? -1 : dir === 'right' ? 1 : 0);
+        const ny = this.save.pos.y + (dir === 'up' ? -1 : dir === 'down' ? 1 : 0);
+        const ent = entityAt(floor, st, this.save, nx, ny);
+        if (ent && ent.enemy) {
+          this.showCombatPreview(ent.enemy, dir);
+          return false;
+        }
+      }
+    }
+    const use = skills ?? [];
     const r = step(this.save, this.data, dir, use);
     if (!r.moved) {
       this.audio.sfx('click');
@@ -485,7 +483,6 @@ export class TowerManager extends Component {
       return false;
     }
     this.save = r.save;
-    if (r.events.some((e) => e.type === 'combat')) this.selected = [];
     this.persist();
     this.refresh();
     this.playEvents(r.events, use);
@@ -524,37 +521,71 @@ export class TowerManager extends Component {
     const owned = availableSkills(this.save, this.data);
     const plain = previewCombat(this.save, this.data, enemy);
     const combo = bestSkillCombo(stats, enemy, owned);
-    const withCombo = combo.length ? previewCombat(this.save, this.data, enemy, combo) : plain;
+    const chosen: TowerSkillDef[] = combo.slice();
     this.ui.detail((box, close) => {
-      mkLabel(box, enemy.name, 22, T.goldHi, 0, 150, { w: 560, bold: true });
-      mkLabel(box, `HP ${enemy.hp}   攻 ${enemy.atk}   防 ${enemy.def}`, 16, T.text, 0, 116, { w: 560 });
+      mkLabel(box, enemy.name, 22, T.goldHi, 0, 196, { w: 560, bold: true });
+      mkLabel(box, `HP ${enemy.hp}   攻 ${enemy.atk}   防 ${enemy.def}`, 16, T.text, 0, 164, { w: 560 });
       const plainText = plain.canWin
         ? `裸装可胜：损失 HP ${plain.loss}（${plain.turns} 回合）`
         : `裸装不可胜：${COMBAT_BLOCK_TEXT[plain.block ?? ''] ?? plain.block ?? ''}`;
-      mkLabel(box, plainText, 16, plain.canWin ? T.green : T.red, 0, 78, { w: 560 });
-      if (combo.length) {
-        const names = combo.map((s) => s.name).join(' + ');
-        mkLabel(box, `推荐技能：${names}`, 15, T.goldHi, 0, 44, { w: 560 });
-        mkLabel(box, `用技能后：损失 HP ${withCombo.loss}（${withCombo.turns} 回合，耗气 ${withCombo.qiCost}）`, 15, T.text, 0, 16, { w: 560 });
-      } else {
-        mkLabel(box, '无需技能即可应对', 15, T.textDim, 0, 30, { w: 560 });
+      mkLabel(box, plainText, 15, plain.canWin ? T.green : T.red, 0, 134, { w: 560 });
+      const toggles: { btn: Btn; skill: TowerSkillDef }[] = [];
+      const resultLb = mkLabel(box, '', 15, T.text, 0, 34, { w: 560 });
+      const update = () => {
+        const pv = chosen.length ? previewCombat(this.save, this.data, enemy, chosen) : plain;
+        if (pv.canWin) {
+          resultLb.string = chosen.length
+            ? `用技能后：损失 HP ${pv.loss}（${pv.turns} 回合，耗气 ${pv.qiCost}）`
+            : '无需技能即可应对';
+          resultLb.color = hex(T.green);
+        } else {
+          resultLb.string = `当前选择不可胜：${COMBAT_BLOCK_TEXT[pv.block ?? ''] ?? pv.block ?? ''}`;
+          resultLb.color = hex(T.red);
+        }
+        for (let i = 0; i < toggles.length; i++) {
+          const t = toggles[i];
+          const on = chosen.some((s) => s.id === t.skill.id);
+          t.btn.face.getComponent(Sprite)!.color = hex(on ? T.goldHi : T.woodBtn);
+          t.btn.label.color = hex(on ? T.ink : T.textHi);
+        }
+      };
+      if (owned.length) {
+        mkLabel(box, '技能（点选叠加，进攻时结算耗气）', 13, T.textDim, 0, 104, { w: 560 });
+        const bw = 108;
+        const gap = 8;
+        const total = owned.length * bw + (owned.length - 1) * gap;
+        let x = -total / 2 + bw / 2;
+        for (let i = 0; i < owned.length; i++) {
+          const sk = owned[i];
+          const btn = mkButton(box, `${sk.name} ${sk.qiCost}气`, bw, 40, x, 68, { size: 12 });
+          onBtn(btn, () => {
+            const idx = chosen.findIndex((s) => s.id === sk.id);
+            if (idx >= 0) chosen.splice(idx, 1);
+            else chosen.push(sk);
+            update();
+          });
+          toggles.push({ btn, skill: sk });
+          x += bw + gap;
+        }
       }
+      update();
+      mkLabel(box, `当前气力 ${stats.qi}/${stats.qiMax}`, 13, T.textDim, 0, -14, { w: 560 });
       if (dir) {
         const fight = mkButton(box, '进攻', 200, 48, -110, -60, { primary: true });
         onBtn(fight, () => {
           close();
-          this.doMove(dir, combo.length ? combo : undefined);
+          this.doMove(dir, chosen.slice());
         });
       } else {
         mkLabel(box, '走近一格才能进攻', 14, T.textDim, -110, -60, { w: 220 });
       }
       const back = mkButton(box, '返回', 200, 48, 110, -60);
       onBtn(back, close);
-    }, 360);
+    }, 460);
   }
 
   private banner(text: string, color: string): void {
-    const n = mkNode('banner', this.node, 0, 0, MAP_X, 300);
+    const n = mkNode('banner', this.node, 0, 0, 0, 210);
     mkLabel(n, text, 26, color, 0, 0, { bold: true, outline: 3 });
     const o = opacity(n, 0);
     tween(o)
@@ -620,12 +651,12 @@ export class TowerManager extends Component {
         this.audio.sfx('death');
       }
     }
-    this.msgLb.string = lines.length ? lines.slice(-3).join('\n') : '移动';
+    if (lines.length) this.showMsg(lines.slice(-3).join('\n'));
   }
 
   private showMenu(): void {
     this.ui.detail((box) => {
-      mkLabel(box, '菜单', 22, T.goldHi, 0, 195, { w: 560, bold: true });
+      mkLabel(box, '菜单', 22, T.goldHi, 0, 225, { w: 560, bold: true });
       const items: { label: string; act: () => void }[] = [
         { label: '装备', act: () => this.showEquip() },
         { label: '背包', act: () => this.showInventory() },
@@ -633,14 +664,30 @@ export class TowerManager extends Component {
         { label: '操作说明', act: () => this.showHelp() },
         { label: '声音 ' + (this.save.muted ? '关' : '开'), act: () => { this.toggleMute(); this.showMenu(); } },
         { label: '重开本档', act: () => this.confirmReset() },
+        { label: '返回主界面', act: () => { this.persist(); this.playing = false; this.ui.closeModal(); this.showTitle(); } },
       ];
-      let y = 138;
+      let y = 170;
       for (const it of items) {
         const b = mkButton(box, it.label, 260, 46, 0, y, { size: 16 });
         onBtn(b, it.act);
-        y -= 58;
+        y -= 54;
       }
-    }, 470);
+      mkLabel(box, '摇杆透明度', 15, T.textDim, 0, -204, { w: 560 });
+      const presets = [0.3, 0.6, 0.9];
+      for (let i = 0; i < presets.length; i++) {
+        const v = presets[i];
+        const b = mkButton(box, `${Math.round(v * 100)}%`, 90, 36, (i - 1) * 100, -244, { size: 14 });
+        const on = Math.abs(this.save.joystickOpacity - v) < 0.01;
+        b.face.getComponent(Sprite)!.color = hex(on ? T.goldHi : T.woodBtn);
+        b.label.color = hex(on ? T.ink : T.textHi);
+        onBtn(b, () => {
+          this.save.joystickOpacity = v;
+          this.moveInput.setJoyOpacity(v);
+          this.persist();
+          this.showMenu();
+        });
+      }
+    }, 584);
   }
 
   private showEquip(): void {
@@ -722,14 +769,15 @@ export class TowerManager extends Component {
     this.ui.detail((box) => {
       mkLabel(box, '操作说明', 22, T.goldHi, 0, 195, { w: 560, bold: true });
       const lines = [
-        '移动：左下摇杆按住连走 / 点相邻格 / 方向键 WASD',
-        '点怪只看战斗预览，走近一格才能进攻',
+        '移动：左半屏按住浮现摇杆连走 / 右半屏点相邻格 / 方向键 WASD',
+        '撞怪弹出战斗预览，点选技能后进攻；点怪也可预览',
         '每主动走一步回 1 气力，被挡与滑行不回',
-        '技能：左栏点选叠加，撞怪时结算并耗气，命中有飘字与横幅',
+        '技能不常驻：战斗弹窗内点选叠加，结算耗气，命中有飘字与横幅',
         '战争迷雾：走过的区域永久点亮，视野随等级与川宝扩大',
         'F11 教学层全图点亮，收获不带入 F10，可随时跳过',
         '门禁卡开门，裂纹墙靠 chaos，幻象墙靠川宝，密码门靠幻幻',
         '击败本层 Boss 后才能走楼梯下行（教学层除外）',
+        '菜单 ≡ 内可调摇杆透明度',
       ];
       let y = 140;
       for (const ln of lines) {
@@ -753,27 +801,26 @@ export class TowerManager extends Component {
       return;
     }
     this.save = next;
-    this.selected = [];
     this.companionKey = '';
     this.persist();
     this.refresh();
     this.audio.sfx('click');
-    this.msgLb.string = '已跳过教学，进入 F10';
+    this.showMsg('已跳过教学，进入 F10');
     this.ui.toast('教学收获不带入 F10，全新开局');
   }
 
   private confirmReset(): void {
-    this.ui.modal('重开本档', '清空魔塔进度，回到 F11 教学层出生点。放置版存档不受影响。', '确认重开', () => this.resetSave());
+    this.ui.modal('重开本档', '清空血汗工厂进度，回到 F11 教学层出生点。放置版存档不受影响。', '确认重开', () => this.resetSave());
   }
 
   private resetSave(): void {
     this.save = defaultSave(this.data);
-    this.selected = [];
+    this.moveInput.setJoyOpacity(this.save.joystickOpacity);
     this.companionKey = '';
     exploreCurrent(this.save, this.data);
     this.persist();
     this.refresh();
-    this.msgLb.string = '已重开，从 F11 教学层出发';
+    this.showMsg('已重开，从 F11 教学层出发');
     this.ui.toast('已重开本档');
   }
 }

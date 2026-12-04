@@ -26,13 +26,13 @@
 - **scale 取舍已实测**：scale=3（48px 熊、12px 留白）在 432 放大图更清爽，但按真实显示尺寸 64/48 降采样对比后，scale=4 的四熊仍可辨且更醒目，scale=3 退化成「大片黄底+四个小点」。故定 scale=4，接受边缘紧凑。对比脚本 `dist/icon-compare.mjs`（dist 被 gitignore，需要时重写）。
 - 改精灵后重跑 `npm run icon`；头像不入 bear_cocos/assets（避免占微信主包与 meta 负担）。
 
-## 魔塔图素与 Boss 精灵规格（第五轮转向 + 第六轮主角/同伴细化；图素/主角分层/F10 Boss 已落地）
+## 血汗工厂图素与 Boss 精灵规格（第五轮转向 + 第六轮主角/同伴细化；图素/主角分层/F10 Boss 已落地）
 
 **图素 tileset**（`tools/export-tiles.mjs` 复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器 + image meta 生成，输出 `assets/resources/tiles/`，`npm run tiles:cocos`）：
-- 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3 → 48px。**视口固定 22×15 格 = 1056×720**（UX 轮起，原 26×15 = 1248×720）+ 左侧栏 224px，地图本体可大于视口（F10 已 31×23），靠摄像机跟随 + 视口剔除呈现。
+- 每图素 16×16 字符图 + 调色板，`.` 透明；渲染 scale 3.5 → 56px（F6 起）。**视口固定 22×11 格 = 1232×616**（布局 F6 轮起；F2 轮 26×13 = 1248×624，F 轮 26×14，原 22×15 = 1056×720）+ 顶部黑边 96px 双行 HUD，地图本体可大于视口（F10 已 31×23），靠摄像机跟随 + 视口剔除呈现。
 - meta 同精灵规格：`nearest` + `trimType:none` + `packable:false`，加载 `tiles/${name}/spriteFrame` 子资产路径。
 - 图素清单（**29 张，阶段 1 legend 已定稿**）：墙/地板/黄门/蓝门/红门/密码门/幻象墙/裂纹墙/楼梯下/楼梯上/荆棘/隐藏陷阱/重箱/开关/联动门/传送带×4向/泥沼/奶茶/大餐/浓咖啡/劳保护具/便当零食/黄门禁卡/蓝门禁卡/红门禁卡/装备。逐张 legend 字符与色值见下方 token 表。
-- 新颜色先入下方「魔塔图素 token」表再进代码。
+- 新颜色先入下方「血汗工厂图素 token」表再进代码。
 
 **Boss 精灵**（10 个全新，扩展 export-sprites 的 SPRITES 字符画表，`npm run sprites:cocos`）：
 - 16×16 字符图 + 调色板，与现有 12 精灵同规格同管线；**校验在 check:cocos 第 6 组**（16 行×16 字符、字符在调色板内、PNG 实测 16×16、楼层 entity kind 有对应精灵）。
@@ -52,7 +52,7 @@
 - **小k/绿绿删除**：`spectacled`/`polar` 精灵释放（polar 可作主角，spectacled 留后续章节）。
 - 技能图标（若需）：主角奋力一击 / chaos 背锅护盾 / 强熊 下午茶回血 / 川宝 需求三连 / 幻幻 精准甩锅，16×16 同管线，阶段 3 定稿。
 
-### 魔塔图素 token（新颜色先入本表）
+### 血汗工厂图素 token（新颜色先入本表）
 
 legend 字符列 = `core/floor.ts` 的 `TILE_CHARS`（阶段 1 已定稿，**29 字符互不重复 → 26 个 TileType**，传送带四向共用一个 type）。**门用 `1/2/3`、传送带用大写 `U/D/L/R`**，避免与道具 `d`(护具)/`l`(便当)/`r`(红卡) 撞字符。图素文件名 = token 去掉 `tile-` 前缀（传送带四向另出 `conveyor-u/d/l/r`，楼梯上下另出 `stairs-down/up`），共 29 张。
 
@@ -177,21 +177,23 @@ legend 字符列 = `core/floor.ts` 的 `TILE_CHARS`（阶段 1 已定稿，**29 
 
 Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位**或 **Label 描边（outline）**替代；圆角用 Graphics roundRect 或直角+描边近似；按下反馈用 Button `Transition.SCALE`（target 必须设背景子节点，设自身会 touchCancel）。token 表 T 与本文件色板逐项对齐，新颜色先入本表再进 T。
 
-魔塔侧（**UX 轮已落地：左侧栏 224px + 满高地图**，推翻第二轮「全屏地图 + 覆盖 HUD」，`TowerManager.buildRoot`，色值全复用 T **无新色**）：
+血汗工厂侧（**布局 F2/F5/F6 轮已落地：顶黑边 96px 双行 HUD 色块分界 + 地图 22×11 CELL 56 + 动态摇杆**，推翻 UX 轮「左侧栏 224px + 满高地图」与 F 轮「单行黑边 + 浮层」，`TowerManager.buildRoot`，色值全复用 T **无新色**）：
 
-- **布局**：root 1280×720 底色 `T.ink`。**左栏 panel 224×720 @(-528,0)** 底 `T.bgPanel` + 右缘 2px `T.gold` 竖线；**地图 mapView 1056×720 @(MAP_X=112,0)**，`CELL=48`（16×16 源 scale 3），**22×15 格**，完全不被 HUD 遮挡。地图本体可大于视口（F10 31×23），摄像机整格吸附跟随；**小于视口的地图自动居中**（F11 教学层 21×11 = 1008×528，四周留黑边），偏移用 `spanX/spanY = min(gw|gh, VIEW_W|VIEW_H)`。
+- **布局**：root 1280×720 底色 `T.ink`。**地图 mapView 1232×616 @(0,MAP_Y=-48)**，`CELL=56`（16×16 源 scale 3.5，F6 放大），**22×11 格**；**顶黑边 topBar 1280×96 @(0,312)** **row2 纯黑 `T.ink`、row1 整行绿面板 `T.bgPanel`**（F5 色块区分双行，**无任何画线**；F3 曾全黑、F4 曾金横线，均废弃）（`TOP_H=96`，**双行各 48px**，HUD 全收进黑边，不占地图空间）。地图本体可大于视口（F10 31×23），摄像机整格吸附跟随；**小于视口的地图自动居中**（F11 教学层 21×11 = 1176×616，侧黑边 28px、上下贴满），偏移用 `spanX/spanY = min(gw|gh, VIEW_W|VIEW_H)`。
+- **双行分工（bar 局部坐标，row1 y=+24 / row2 y=-24）**：**row1** = 楼层（左）+ 楼层目标（右偏中）+ 跳过/菜单图标（最右）；**row2** = 角色块（左：名/Lv攻防/HP条/气力条）+ 门禁卡与同伴头像（右）。角色块与门禁卡/同伴**不再浮在地图上**（F10 大地图铺满视口时浮层会遮地图顶行）。
 - **战争迷雾**：未探索格 `node.active=false`（纯黑，与视口外格视觉相同）；探索过**永久全亮**，无暗化三态。视野方形 Chebyshev，半径 `2 + floor(lv/5) + (川宝 detect ? 2 : 0)`。**教学层无迷雾，全图点亮**。
-- **左栏 HUD（panel 局部坐标，中心原点，y +360~-360）**：楼层 16 bold goldHi w200 @336；门禁卡 12 textDim w200 @312；主角名 18 bold goldHi w200 @284；属性行（Lv/攻/防）14 text w200 @260；**HP 条 196×16 @234 填充 `T.green`**；**气力条 196×12 @212 填充 `T.blue`**；楼层目标 12 green 左对齐 w200 @186。条底 `T.ink`，填充 `anchorX=0` 从左向右增长，**不用 Graphics**。
-- **同伴头像行** companionRow 200×40 @150：已收集同伴 **32px 头像**间距 8 居中（复用 species 精灵 chaos=brown/强熊=panda/川宝=sun/幻幻=sloth）；空时「尚未营救同伴」12 textDim。
-- **技能竖排** skillRow 200×230 @20：按 `availableSkills` 动态建按钮 **160×40 @x=16、间距 6、字号 13**，文案「名字  N气」，**每钮左侧 30px 头像**（主角技能用 hero body 层，同伴技能用 species）；未选 face `T.woodBtn` + label `T.textHi`，**选中 face `T.goldHi` + label `T.ink`**。
-- **菜单按钮 200×36 @-110**、**跳过教学按钮 200×36 @-152**（字号 15，仅 `floor.tutorial` 时 active）。
-- **虚拟摇杆** joySlot 160×160 **左栏底部 @-262**：base Graphics 圆 r70（fill `T.bgCard` / stroke `T.gold`，opacity 200）+ knob 56×56 Graphics 圆 r26（fill `T.woodBtn` / stroke `T.goldHi`）。按住自动连走（间隔 0.18s、死区 12px、半径 56px），**去掉滑动与 D-pad**；保留点按与桌面方向键 WASD。
-- **事件播报** msgLb **移到地图底部 root 层 @(112,-336)**，w1000，13 textHi wrap 左对齐 **outline 2 无底**，末 3 行（左栏竖向空间已满，播报是瞬态文本，描边保证压在图素上可读）。
-- **技能/战斗特效（零新美术，全 tween+Graphics）**：MapView fx 层（world 子节点随摄像机）`floatText` 飘字 16 bold outline2 上升 36px 0.6s 淡出 / `burst` 命中环 Graphics r6→26 0.28s 淡出 / `lunge` 主角正弦前冲 ±12px 0.14s；TowerManager `banner` 屏幕空间横幅 26 bold outline3 @(112,300)（技能名/升级/营救/进层）。色值复用 `T.green/red/orange/goldHi/blue/textDim`，**无新色**。
-- **标题界面**：全屏 `T.bgDeep` 覆盖（swallow 触摸），「疯狂大熊」54 bold goldHi outline3 @210 + 副标题 20 textDim @160 + 主角 3 层预览 128px @60；按钮 280 宽（继续冒险/重新开始 或 开始游戏 + 玩法说明 + 声音开关）。`playing` 标志门控 gameplay，UiKit roots 提到标题之上使说明弹窗可见。
-- **装备/背包/同伴/操作说明/形象/重开全走弹窗**，复用 `UiKit.detail`：菜单 470 高 6 按钮、战斗预览卡 360 高、操作说明 **8 行**（含教学层规则）、**同伴弹窗每行 44px 头像**。
+- **顶黑边 HUD（bar 局部坐标，row1 y=+24 / row2 y=-24）**：**row1** 楼层 15 bold goldHi 左对齐 w170 @x=-555；楼层目标 12 green 左对齐 **w280 @370**（F3 收窄）。**row2** 主角名 15 bold goldHi w160 @-540；属性行（Lv/攻/防）13 text w170 @-360；**HP 条 150×14 @-180 填充 `T.green`** + 数值 11 textHi 叠在条上；**气力条 110×10 @-30 填充 `T.blue`** + 数值 10 textHi 叠在条上；门禁卡 12 textDim w160 @330。条底 `T.ink`，填充 `anchorX=0` 从左向右增长，**不用 Graphics**。
+- **同伴头像行** companionRow **140×40 顶黑边 row2 右列 @(bar 570,-24)**（F3 收进右列，不透明，不再浮地图）：已收集同伴 **30px 头像间距 6** 居中（复用 species 精灵 chaos=brown/强熊=panda/川宝=sun/幻幻=sloth）；**空时不显示任何内容**。
+- **技能不常驻**：无技能竖排。撞怪（或点相邻怪）弹战斗预览卡，卡内**技能横排点选叠加**：按钮 **108×40 @y=68、间距 8、字号 12**，文案「名字 N气」；未选 face `T.woodBtn` + label `T.textHi`，**选中 face `T.goldHi` + label `T.ink`**；默认预选 `bestSkillCombo` 推荐组合，每次点选实时重算损失/回合/耗气与可胜判定（可胜 green / 不可胜 red）。
+- **菜单/跳过收成图标**：menuBtn「≡」**40×40 @(bar 604,+24)** 字号 22、skipBtn「跳」**40×40 @(bar 556,+24)** 字号 16（仅 `floor.tutorial` 时 active），**顶黑边 row1 最右**（不再浮地图）。
+- **动态摇杆（不框死位置）**：**左半屏（设计坐标 x<640）按下即在指尖浮现** base Graphics 圆 r70（fill `T.bgCard` / stroke `T.gold`）+ knob Graphics 圆 r26（fill `T.woodBtn` / stroke `T.goldHi`），初始隐藏；松手 **0.18s 淡出**后 `active=false`。按住自动连走（间隔 0.18s、死区 12px、半径 56px）。**透明度可调**：菜单 30/60/90% 三预设，存 `save.joystickOpacity`（默认 0.6，夹 0.1~1）。**右半屏（x≥640）保留点按相邻格**，桌面方向键 WASD 照旧；**去掉滑动与 D-pad**。摇杆用节点 TOUCH_START + **全局 input TOUCH_MOVE/END/CANCEL**（手指会拖出 mapView 边界）。
+- **事件播报** msgLb **浮地图底行 @(0,-336)**，w1000，13 textHi wrap 左对齐 **outline 2 无底**，末 3 行；`showMsg` 置 opacity 255 → **delay 2s → 0.4s 淡出到 0**（`Tween.stopAllByTarget` 防叠加），不常驻遮挡视线。
+- **技能/战斗特效（零新美术，全 tween+Graphics）**：MapView fx 层（world 子节点随摄像机）`floatText` 飘字 16 bold outline2 上升 36px 0.6s 淡出 / `burst` 命中环 Graphics r6→26 0.28s 淡出 / `lunge` 主角正弦前冲 ±12px 0.14s；TowerManager `banner` 屏幕空间横幅 26 bold outline3 **@(0,210)**（技能名/升级/营救/进层，落在地图上部而非黑边）。色值复用 `T.green/red/orange/goldHi/blue/textDim`，**无新色**。
+- **标题界面**：全屏背景 `bg/title-bg`（**F8 起目标为高清非像素 key art**：四同伴 vs 第一章最终 Boss「血汗工厂主」对立、紧迫感、主角捏脸**不入画**，AI 出图见 PROMPTS.md v2 模板，`npm run bg:import -- <图.png>` 导入 **linear** 过滤、严格 16:9 ≥1280×720、保留 uuid；**现 160×90 像素占位**由 `npm run bg:cocos` 生成 ×8 铺满，F7 工厂夜班场景：吊灯光锥/砖墙侧管道/左右蜜罐金色液位窗/传送带蜜罐/地面反光/四周 vignette，色板全复用 T 零新色，导入高清后替换）；缺帧回退 `T.bgDeep`。swallow 触摸，「疯狂大熊」54 bold goldHi outline3 @210 + 副标题 20 textDim @160 + 主角 3 层预览 128px @60；按钮 280 宽（继续冒险/重新开始 或 开始游戏 + 玩法说明 + 声音开关）。`playing` 标志门控 gameplay，UiKit roots 提到标题之上使说明弹窗可见。**高清构图中央竖带留暗色负空间给标题/按钮**（安全区见 PROMPTS.md）。
+- **装备/背包/同伴/操作说明/形象/重开/返回主界面全走弹窗**，复用 `UiKit.detail`：菜单 **584** 高（标题 @225、**7 按钮** 260×46 自 y=170 步长 54：装备/背包/同伴/操作说明/声音开关/重开本档/**返回主界面**、摇杆透明度标签 @**-204** + 三预设 90×36 @y=**-244**）、战斗预览卡 **460** 高、操作说明 **9 行**（含动态摇杆/技能弹窗/教学层规则）、**同伴弹窗每行 44px 头像**。**返回主界面** = persist + playing=false + closeModal + showTitle（F8-a）。
+- **弹窗门控移动**：`UiKit.modalActive`（`mask()` 置 true / `closeModal()` 置 false），`doMove` 开头 `modalActive || dialogueActive` 直接 return，防摇杆按住时弹窗每 0.18s 反复重建。
 
-完整坐标表见 TECH §10.5，第二轮落地记录见 TECH §10.13，F11 教学层见 TECH §10.14，**UX 反馈轮见 TECH §10.15**。
+完整坐标表见 TECH §10.5，第二轮落地记录见 TECH §10.13，F11 教学层见 TECH §10.14，UX 反馈轮见 TECH §10.15，**布局 F 轮见 TECH §10.16**。
 
 ## 音频规格
 

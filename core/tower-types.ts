@@ -181,6 +181,7 @@ export interface TowerSaveData {
   muted: boolean;
   musicOn: boolean;
   sfxOn: boolean;
+  joystickOpacity: number;
 }
 
 export interface HeroDef {

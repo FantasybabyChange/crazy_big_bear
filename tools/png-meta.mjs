@@ -57,7 +57,7 @@ export function encodePNG(width, height, rgba) {
   ]);
 }
 
-export function imageMeta(uuid, name, w, h) {
+export function imageMeta(uuid, name, w, h, filter = 'nearest') {
   const hw = w / 2;
   const hh = h / 2;
   return {
@@ -79,8 +79,8 @@ export function imageMeta(uuid, name, w, h) {
           imageUuidOrDatabaseUri: uuid,
           isUuid: true,
           visible: false,
-          minfilter: 'nearest',
-          magfilter: 'nearest',
+          minfilter: filter,
+          magfilter: filter,
           mipfilter: 'none',
           anisotropy: 0,
         },
@@ -153,7 +153,7 @@ export function ensureDirMeta(dir) {
   if (!existsSync(meta)) writeFileSync(meta, JSON.stringify(dirMeta(randomUUID()), null, 2));
 }
 
-export function writeImage(outDir, name, png, w, h) {
+export function writeImage(outDir, name, png, w, h, filter = 'nearest') {
   ensureDirMeta(outDir);
   const pngPath = join(outDir, `${name}.png`);
   const metaPath = pngPath + '.meta';
@@ -163,7 +163,7 @@ export function writeImage(outDir, name, png, w, h) {
     const old = JSON.parse(readFileSync(metaPath, 'utf8'));
     if (old.uuid) uuid = old.uuid;
   }
-  writeFileSync(metaPath, JSON.stringify(imageMeta(uuid, name, w, h), null, 2));
+  writeFileSync(metaPath, JSON.stringify(imageMeta(uuid, name, w, h, filter), null, 2));
   return pngPath;
 }
 

@@ -6,9 +6,9 @@ import { hex, mkLabel, mkNode, opacity } from './Ui';
 
 const { ccclass } = _decorator;
 
-export const CELL = 48;
+export const CELL = 56;
 export const VIEW_W = 22;
-export const VIEW_H = 15;
+export const VIEW_H = 11;
 const HERO_PARTS = ['body', 'hair', 'gender'];
 
 @ccclass('MapView')
