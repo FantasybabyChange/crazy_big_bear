@@ -203,6 +203,7 @@ declare module 'cc' {
     by(d: number, props: any, opts?: any): Tween<T>;
     delay(d: number): Tween<T>;
     call(cb: () => void): Tween<T>;
+    union(fromId?: number): Tween<T>;
     repeatForever(embedTween?: Tween<T>): Tween<T>;
     start(): Tween<T>;
     stop(): Tween<T>;

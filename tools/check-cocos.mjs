@@ -494,7 +494,10 @@ check(/onDir: \(d: Dir\) => boolean/.test(miSrc) && /private doMove\(dir: Dir, s
 check(/private playing = false/.test(tm) && /private showTitle\(\)/.test(tm) && /private startGame\(fresh: boolean\)/.test(tm), 'title screen gates gameplay behind a playing flag (no abrupt cold start)');
 check(/this\.hasSave = !!raw/.test(tm) && /继续冒险/.test(tm) && /开始游戏/.test(tm), 'title offers continue when a save exists, fresh start otherwise');
 check(/mkLabel\(t, '快跑啊大熊'/.test(tm) && /mkLabel\(t, '血汗工厂'/.test(tm) && !/疯狂大熊/.test(tm) && !/heroPreview/.test(tm), 'title renamed to 快跑啊大熊 / 血汗工厂 and the calm pixel hero preview is removed');
-check(/'ember'/.test(tm) && /'alarm'/.test(tm) && /repeatForever\(\)/.test(tm) && /private stopTitleFx\(\)/.test(tm) && /Tween\.stopAllByTarget\(this\.titleFx\[i\]\)/.test(tm), 'title adds zero-new-art urgency fx (rising embers + red alarm pulse + title pulse) with tween cleanup on destroy');
+check(/mkLabel\(t, '血汗工厂', 28, T\.blood/.test(tm) && /'blood'/.test(tm) && /blood: '#8A0F0F'/.test(uiSrc) && /'ember'/.test(tm) && /repeatForever\(\)/.test(tm) && /private stopTitleFx\(\)/.test(tm) && !/'alarm'/.test(tm), 'title subtitle 28px blood-red with static drips; embers-only fx restored with tween cleanup (fullscreen alarm pulse stays removed after freeze)');
+const rfCount = (tm.match(/\.repeatForever\(\)/g) || []).length;
+const unionRfCount = (tm.match(/\.union\(\)\.repeatForever\(\)/g) || []).length;
+check(rfCount === 2 && unionRfCount === rfCount, 'every repeatForever is preceded by union(): 3.8.8 repeatForever after .call() pops the instant action into Repeat(call, MAX_SAFE_INTEGER), whose zero-duration inner never advances _nextDt -> ~9e15-iteration while loop in one frame = hard freeze');
 const musicSrc = readFileSync(join(ROOT, 'core/music.ts'), 'utf8');
 check(/title: \{ id: 'title', root: 5\d, scale: MINOR, bpm: 6\d, lead: 'sine'/.test(musicSrc) && /title: \{[^}]*pad: 'wind', drums: 'none'/.test(musicSrc), 'title loop darkened (low minor root, slow bpm, sine lead, wind pad, no drums)');
 check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in HUD row2 right');
@@ -563,7 +566,7 @@ for (const dir of ['core', 'data', 'tests', 'tools', 'preview', 'platform']) {
   }
 }
 check(termBad === 0, 'legacy tower term gone from all code/data/tests/tools (current wording is sweatshop / grid-exploration)');
-check(/mkLabel\(t, '血汗工厂', 20/.test(tm) && /清空当前血汗工厂进度/.test(tm) && /清空血汗工厂进度/.test(tm), 'title subtitle and reset popups use the renamed wording');
+check(/mkLabel\(t, '血汗工厂', 28/.test(tm) && /清空当前血汗工厂进度/.test(tm) && /清空血汗工厂进度/.test(tm), 'title subtitle and reset popups use the renamed wording');
 
 const docTargets = [
   ['docs/GDD.md', null],

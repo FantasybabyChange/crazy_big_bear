@@ -456,7 +456,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **同伴头像 `mkPortrait(parent,owner,size,x,y)`**：Sprite sizeMode 先 CUSTOM；`owner==='hero'` → `frames['hero:body-'+appearance.fur]`，否则 `frames['ent:'+companions[owner].species]`；缺帧回退 `whiteFrame()` + `T.bgCardHi`。用于 companionRow(30)、showCompanions(44)。**零新美术**（species 精灵已加载）。
 
-**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**现 = 用户 AI 最终 key art `title-bg.jpg` linear 217KB**，`bg:import` 导入，见 §10.27；程序化 bg:hd / 160×90 像素 bg:cocos 仅回退；缺帧回退 whiteFrame+`T.bgDeep`）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；**「快跑啊大熊」54 bold goldHi outline3 @210、副标题「血汗工厂」20 textDim @160**（改名轮 §10.28）；**居中像素主角预览已删除**；**零新美术紧迫特效**（14 火星上升 + red 警报脉冲 + 标题呼吸，repeatForever，`titleFx`+`stopTitleFx()` 清理，§10.28）；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
+**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**现 = 用户 AI 最终 key art `title-bg.jpg` linear 217KB**，`bg:import` 导入，见 §10.27；程序化 bg:hd / 160×90 像素 bg:cocos 仅回退；缺帧回退 whiteFrame+`T.bgDeep`）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；**「快跑啊大熊」54 bold goldHi outline3 @210、副标题「血汗工厂」28 bold blood outline2 @160 + 静态血迹垂滴**（改名轮 §10.28、血迹轮 §10.29、加大+火星回归 §10.30）；**居中像素主角预览已删除**；**仅火星特效层**（14 火星 repeatForever + titleFx/stopTitleFx 清理；全屏警报脉冲/标题呼吸保持移除，§10.29/§10.30）；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
 
 **装备/背包/同伴/操作说明/形象/重开全走弹窗**，复用 `UiKit.detail(build, h)`：
 
@@ -946,5 +946,41 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **有意偏离**：① 副标题弃「网格探索解谜」字样（用户选最简两行），玩法类型仍在玩法说明/GDD；② 紧迫特效用确定性模运算布点（非随机）保证可复现；③ 标题呼吸用 UIOpacity 微脉冲而非改色/描边（保可读性）；④ 改名只改显示名与文档现行文本，代码符号/仓名/存档键保留。
 
+**后记**：本轮特效层因预览卡死在 §10.29 整层移除；且 core/music 改动须 `npm run audio:cocos` 重生成预生成 clip 才生效（本轮遗漏，§10.29 补跑）。
+
 **下一轮**：形象面板 128 组合 + 弹窗摇杆门控；微信端干净重建 + 真机验新标题/音乐/特效。
+
+### 10.29 标题卡死回退 + 血红色副标题静态血迹轮（2026-12-05，已落地）
+
+**症状与诊断链**：用户报「用 cocos 打开 直接应用卡死」。question 1 定位「点运行后游戏卡」（排除编辑器打开卡/构建卡）；question 2「动画在动但点不了」（火星/脉冲在跑、按钮点不了或极卡）→ boot 完成、jpg 背景加载成功、tween 在跑，排除资产/boot 挂起；嫌疑锁定新增 fx 层每帧开销/输入面。**排除音乐**：AudioMgr 运行时只 load/play `resources/audio/*` 预生成 AudioClip，不在运行时用 core/music 合成。loadFrame 出错也 resolve 不挂 boot；jpg meta 结构合法（uuid 保留、linear、1280×720）。另注意 loadFrame 对所有加载帧强制 NEAREST 会覆盖 HD bg 的 linear meta（历史既有行为，观感问题非卡死）。
+
+**回退改动（TowerManager）**：删 showTitle 内 alarm/14 embers/title pulse 块、`titleFx` 字段、`stopTitleFx()` 方法及 showTitle 重建/startGame 两处调用、`Vec3` import。保留改名/删预览/海报/按钮。
+
+**血迹效果**：新 token `blood:'#8A0F0F'` 先入 STYLE UI 色板表再进 Ui.ts T；副标题 `mkLabel(t,'血汗工厂',20,T.blood,0,160,{w:900,bold:true,outline:2})`；静态垂滴 `drips:[[-24,2,10],[-6,3,16],[14,2,7],[30,2,12]]` 索引循环 mkRect（顶 y=149，中心 y=149-h/2）+ 滴珠 3×3@(-6,131) + 溅点 2×2@(-32,138)/(22,134)，节点名 'blood'。全静态 Sprite 零 tween。
+
+**audio:cocos 补跑**：`npm run audio:cocos` 重生成 32 clips 1.46MB（title.mp3 98KB），阴暗 title 音乐首次真正进资产。**教训：改 core/music.ts 必跑 audio:cocos，否则运行时音乐不变**。
+
+**gate**：fx 断言改写为 `/mkLabel\(t, '血汗工厂', 20, T\.blood/ && /'blood'/ && /blood: '#8A0F0F'/（uiSrc）&& !repeatForever && !'ember' && !'alarm' && !stopTitleFx`（只增不减：断言数不变，扫描目标随回退更新）。
+
+**验证门全绿**：129 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组，audio 1493KB / assets 1864KB）/ build 60.8kb。纯视图+工具+文档，core/data 未动 → 无需 sync:cocos。
+
+**待验**：用户重跑确认可点性恢复；若仍卡，下一嫌疑 jpg 背景/loadFrame 强制 NEAREST，继续二分。动态特效如要回归，换静态暗角或单 schedule 驱动等更安全实现并先真机验证。**（后续：用户确认不卡；火星回归后仍卡，根因定位见 §10.30。）**
+
+### 10.30 副标题加大 + 火星回归 + repeatForever 卡死根因修复轮（2026-12-05，已落地）
+
+**触发**：用户确认回退后不卡，要求「血色工厂字体大一些，火星特效没有了 再加上」；仅恢复火星层后用户复验「一加火星就卡住了」→ 读本机引擎源码定位根因。
+
+**副标题加大**：「血汗工厂」20→28（bold blood outline2 不变）；血迹垂滴随字宽重排（顶 y=145，x=-34/-8/20/42，滴珠 @(-8,127)，溅点 @(-46,134)/(30,130)）。
+
+**火星回归**：只恢复 14 颗火星层（确定性模运算布点不变），titleFx/stopTitleFx 清理恢复；全屏警报脉冲/标题呼吸保持移除。
+
+**卡死根因（引擎源码核实）**：`tween(em).delay().to().call().repeatForever()` —— 3.8.8 `repeatForever()`（tween.ts:685）只 pop **最后一个动作**；若前面还有动作，走 `repeat(action, Number.MAX_SAFE_INTEGER)` 分支而非 RepeatForever。pop 出的是 `.call`（ActionInstant，时长 0）→ `Repeat.initWithAction`（action-interval.ts:471）：总时长 0 被 initWithDuration 置为 FLT_EPSILON，`_nextDt = 0/FLT_EPSILON = 0`；`update` 内 `while (dt > _nextDt && _total < _times)` 每轮增量 `0/FLT_EPSILON = 0` 永不推进 → **单帧执行 ~9×10^15 次循环，主线程硬卡死**。触发时机 = 首个 delay+dur（3–9s）走完进入 Repeat 时，与「火星先上升一次（动画在动）随后按钮点不了」完全吻合。警报脉冲/标题呼吸的 repeatForever pop 出的是有时长 `.to`，不会卡（但语义上只重复最后一段）——**原卡死真凶同样是火星 `.call`**。
+
+**修复**：两条火星 tween 的 `.repeatForever()` 前加 **`.union()`**（tween.ts:434，把前面全部动作合并为单个 Sequence）→ pop 后 `_actions` 为空 → 走真 `RepeatForever` 分支（duration Infinity，step 正常重启整段）。opacity tween 同样加 union（否则只重复最后一段淡出，视觉 bug）。cc 桩补 `union(fromId?)`。
+
+**gate**：+1 回归断言——tm 中每个 `.repeatForever()` 必须紧跟 `.union()` 之后（计数 2）；fx 断言改写为「28px 血红副标题 + 静态血迹 + 火星回归 + 无 alarm」；第 10 组副标题 needle 20→28。
+
+**验证门全绿**：129 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组）/ build 60.8kb；assets 1864KB。纯视图+桩+gate，core/data 未动 → 无需 sync:cocos。
+
+**教训（通用）**：Cocos 3.8.8 任何含 `.call`/`.set` 瞬时动作的循环 tween 必须 `.union().repeatForever()`；repeatForever 只重复最后一个动作而非整条链。
 

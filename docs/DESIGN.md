@@ -518,7 +518,7 @@ Chapter {
 **落地**：
 - **左栏布局**：panel 224×720 @(-528,0)，地图 mapView 1056×720 @(112,0)。左栏自上而下：楼层/门禁卡/主角名/Lv攻防/HP条/气力条/目标/同伴头像行(32px)/技能竖排(160×40+30px头像)/菜单/跳过/虚拟摇杆(160×160)。msgLb 移地图底部 @(112,-336) outline2 无底。
 - **虚拟摇杆**：base Graphics 圆 r70 + knob 圆 r26，按住 0.18s 间隔自动连走，死区 12px、半径 56px；`doMove` 返回 boolean，被挡即暂停重复防 toast 刷屏。保留点按（点怪预览/点相邻格走）与方向键 WASD。
-- **标题界面**：铺满背景（**现 = 用户侧 AI 最终 key art `bg/title-bg.jpg`** 1280×720 linear 217KB，v3.3 第五稿验收定稿：斗篷主角+四同伴抱团 vs 马锁狗 Boss+马头骑士，哥特工厂夜景，见 4.19/PROMPTS v3 模板；`npm run bg:import` 导入 linear，程序化 bg:hd / 像素 bg:cocos 仅回退；缺帧回退 T.bgDeep），**「快跑啊大熊」+ 副标题「血汗工厂」**（改名轮）+ **零新美术紧迫特效**（上升火星/红色警报脉冲/标题呼吸，见 4.20）；**居中像素主角预览已删除**；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
+- **标题界面**：铺满背景（**现 = 用户侧 AI 最终 key art `bg/title-bg.jpg`** 1280×720 linear 217KB，v3.3 第五稿验收定稿：斗篷主角+四同伴抱团 vs 马锁狗 Boss+马头骑士，哥特工厂夜景，见 4.19/PROMPTS v3 模板；`npm run bg:import` 导入 linear，程序化 bg:hd / 像素 bg:cocos 仅回退；缺帧回退 T.bgDeep），**「快跑啊大熊」+ 副标题「血汗工厂」**（改名轮）+ **血红色副标题 28px + 静态血迹垂滴 + 仅火星特效层**（blood token；全屏警报脉冲/标题呼吸保持移除，见 4.21/4.22）；**居中像素主角预览已删除**；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
 - **同伴头像**：复用 species 精灵（chaos=brown/强熊=panda/川宝=sun/幻幻=spectacled），主角技能钮用 hero body 层；进 HUD 同伴行(32)/技能钮(30)/同伴弹窗(44)。零新美术。
 - **技能特效**：MapView fx 层 floatText(飘字)/burst(命中环)/lunge(主角前冲) + TowerManager banner(技能名/升级/营救/进层横幅)。combat→burst+伤害飘字+lunge+技能名横幅，hurt/pickup→飘字。全 tween+Graphics，零新美术，色值复用 T 无新色。
 
@@ -628,13 +628,45 @@ Chapter {
 
 **删预览**：移除 showTitle 居中 128px 三层像素主角预览（冷静像素脸与阴暗哥特背景调性冲突）；形象自定义预览改由后续形象面板自带（4.9 复用清单不变）。
 
-**紧迫特效（零新美术，question 确认）**：14 颗 3×3 火星（orange/goldHi）自底上升+淡入淡出 repeatForever；全屏 red 警报脉冲 opacity 0→22→0；主标题 opacity 255→210→255 呼吸。全 tween+mkRect 复用 T 零新 hex；`titleFx` 目标列表 + `stopTitleFx()` 在 showTitle 重建/startGame 销毁前 Tween.stopAllByTarget 清理防泄漏。新增 cc 桩 `Tween.repeatForever`（引擎 3.8.8 tween.ts:685 核实）。
+**紧迫特效（零新美术，question 确认）**：14 颗 3×3 火星（orange/goldHi）自底上升+淡入淡出 repeatForever；全屏 red 警报脉冲 opacity 0→22→0；主标题 opacity 255→210→255 呼吸。全 tween+mkRect 复用 T 零新 hex；`titleFx` 目标列表 + `stopTitleFx()` 在 showTitle 重建/startGame 销毁前 Tween.stopAllByTarget 清理防泄漏。新增 cc 桩 `Tween.repeatForever`（引擎 3.8.8 tween.ts:685 核实）。**（本特效层后因预览卡死在 4.21 轮整层移除，见 4.21。）**
 
 **音乐阴暗化**：title loop 由 C 大调 80bpm triangle 明亮主题改 **A 小调（root 57）66bpm sine 长音 + wind 噪声垫 + 无鼓**，TITLE_MELODY 重写为低音区 A3–G4 稀疏小调旋律（i–VI–III–VII 进行）。tests +1 断言阴暗参数。
 
 **验证门**：sync:cocos copied=1（music.ts）；129 测试 / typecheck / check:cocos ALL PASSED（11 组，+4 断言：改名/删预览/紧迫特效/音乐阴暗）/ build 60.8kb。详见 TECH §10.28、DECISIONS。
 
 **下一轮**：形象面板 128 组合+弹窗摇杆门控；微信端干净重建+真机验新标题/音乐/特效。
+
+### 4.21 标题卡死回退 + 血红色副标题静态血迹轮（2026-12-05，已落地）
+
+**触发**：4.20 轮提交后用户报「用 cocos 打开 直接应用卡死」。question 两问定位：卡死在**点运行后**（非编辑器/构建），画面**动画在动但按钮点不了** → boot 已完成、jpg 背景已加载、tween 在跑，嫌疑锁定新增特效层（14 火星 position tween + 全屏警报脉冲 + 标题呼吸，全 repeatForever）。
+
+**回退**：整层移除 fx（alarm/embers/title pulse + titleFx/stopTitleFx + Vec3 import），保留改名/删预览/海报 JPEG/阴暗音乐。**稳定性优先于装饰性特效**；后续如仍要动态特效，换更安全实现（静态暗角/单 schedule 驱动）并先真机验证。
+
+**血迹效果（用户「血汗工厂颜色带血红色 做一点血迹效果」）**：副标题「血汗工厂」改 **blood #8A0F0F**（新 token 先入 STYLE 表）20 bold outline2；字底 y=149 垂 4 条静态细滴（x=-24/-6/14/30，宽 2-3 长 7-16）+ 最长滴尖端 3×3 滴珠 + 2 颗 2×2 溅点，全 mkRect 静态节点名 'blood'，**零 tween 零每帧开销**。
+
+**音乐教训**：AudioMgr 运行时只播 resources/audio 预生成 clip，改 core/music.ts 不自动生效，须 `npm run audio:cocos` 重生成（4.20 轮遗漏，本轮补跑，title.mp3 98KB，音频总量 1493KB 不变）。
+
+**gate**：fx 断言改写为「血红副标题 + 静态血迹 + 无 repeatForever/ember/alarm/stopTitleFx」（断言数不减，扫描目标随回退更新）。
+
+**验证门**：129 测试 / typecheck / check:cocos ALL PASSED（11 组）/ build 60.8kb；assets 1864KB。详见 TECH §10.29、DECISIONS。
+
+**下一轮**：用户重跑验证可点性恢复；形象面板 128 组合+弹窗摇杆门控；微信端干净重建+真机验。
+
+### 4.22 副标题加大 + 仅火星特效回归轮（2026-12-05，已落地）
+
+**触发**：用户确认回退后「已经不卡了」，要求「血色工厂字体大一些，火星特效没有了 再加上」。
+
+**副标题加大**：「血汗工厂」20→28（bold blood outline2 不变）；血迹垂滴随字宽重排（顶 y=149→145，x=-34/-8/20/42，滴珠/溅点同步移位）。
+
+**火星回归（保守）**：只恢复 14 颗火星层（3×3 orange/goldHi，确定性模运算布点，上升+淡入淡出 repeatForever，titleFx/stopTitleFx 清理恢复）；**全屏 red 警报脉冲与标题呼吸保持移除**。
+
+**卡死根因定位（用户复验「一加火星就卡住了」）**：读引擎源码确认 3.8.8 `repeatForever()` 只 pop 最后一个动作——`.call`（0 时长瞬时动作）被包成 `Repeat(call, MAX_SAFE_INTEGER)`，`_nextDt` 增量恒 0 → 单帧 ~9×10^15 次 while 循环硬卡死；首个上升周期（3–9s）走完才触发，故「动画在动但随后点不了」。**修复 = 两条火星 tween 改 `.union().repeatForever()`**（union 先把整链合并为 Sequence，走真 RepeatForever 分支）；原卡死真凶同为火星 `.call`，警报脉冲反而不卡。详见 TECH §10.30。
+
+**gate**：fx 断言改写为「28px 血红副标题 + 静态血迹 + 火星回归 + 无 alarm」；+1 回归断言（每个 repeatForever 必须先 union）；第 10 组副标题 needle 20→28。
+
+**验证门**：129 测试 / typecheck / check:cocos ALL PASSED / build 60.8kb；assets 1864KB。详见 TECH §10.30、DECISIONS。
+
+**下一轮**：用户重跑验火星不卡 + 字号观感；形象面板 128 组合+弹窗摇杆门控；微信端干净重建+真机验。
 
 ## 讨论记录
 

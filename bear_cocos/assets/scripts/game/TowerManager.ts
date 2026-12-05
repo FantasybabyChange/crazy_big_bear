@@ -335,10 +335,6 @@ export class TowerManager extends Component {
     };
     t.on(Node.EventType.TOUCH_START, swallow, this);
     t.on(Node.EventType.TOUCH_END, swallow, this);
-    const alarm = mkRect(t, 1280, 720, 0, 0, T.red, 'alarm');
-    const alarmOp = opacity(alarm, 0);
-    this.titleFx.push(alarmOp);
-    tween(alarmOp).to(0.9, { opacity: 22 }).to(0.9, { opacity: 0 }).repeatForever().start();
     for (let i = 0; i < 14; i++) {
       const ex = -620 + ((i * 173) % 1240);
       const drift = ((i * 37) % 60) - 30;
@@ -347,14 +343,19 @@ export class TowerManager extends Component {
       const em = mkRect(t, 3, 3, ex, -380, i % 3 === 0 ? T.goldHi : T.orange, 'ember');
       const eo = opacity(em, 0);
       this.titleFx.push(em, eo);
-      tween(em).delay(delay).to(dur, { position: new Vec3(ex + drift, 380, 0) }).call(() => { em.setPosition(ex, -380, 0); }).repeatForever().start();
-      tween(eo).delay(delay).to(dur * 0.2, { opacity: 210 }).to(dur * 0.6, { opacity: 150 }).to(dur * 0.2, { opacity: 0 }).repeatForever().start();
+      tween(em).delay(delay).to(dur, { position: new Vec3(ex + drift, 380, 0) }).call(() => { em.setPosition(ex, -380, 0); }).union().repeatForever().start();
+      tween(eo).delay(delay).to(dur * 0.2, { opacity: 210 }).to(dur * 0.6, { opacity: 150 }).to(dur * 0.2, { opacity: 0 }).union().repeatForever().start();
     }
-    const titleLb = mkLabel(t, '快跑啊大熊', 54, T.goldHi, 0, 210, { w: 900, bold: true, outline: 3 });
-    const titleOp = opacity(titleLb.node, 255);
-    this.titleFx.push(titleOp);
-    tween(titleOp).to(1.1, { opacity: 210 }).to(1.1, { opacity: 255 }).repeatForever().start();
-    mkLabel(t, '血汗工厂', 20, T.textDim, 0, 160, { w: 900 });
+    mkLabel(t, '快跑啊大熊', 54, T.goldHi, 0, 210, { w: 900, bold: true, outline: 3 });
+    mkLabel(t, '血汗工厂', 28, T.blood, 0, 160, { w: 900, bold: true, outline: 2 });
+    const drips: Array<[number, number, number]> = [[-34, 2, 10], [-8, 3, 16], [20, 2, 7], [42, 2, 12]];
+    for (let i = 0; i < drips.length; i++) {
+      const d = drips[i];
+      mkRect(t, d[1], d[2], d[0], 145 - d[2] / 2, T.blood, 'blood');
+    }
+    mkRect(t, 3, 3, -8, 127, T.blood, 'blood');
+    mkRect(t, 2, 2, -46, 134, T.blood, 'blood');
+    mkRect(t, 2, 2, 30, 130, T.blood, 'blood');
     let y = -60;
     if (this.hasSave) {
       const cont = mkButton(t, '继续冒险', 280, 54, 0, y, { primary: true, size: 20 });

@@ -47,6 +47,7 @@ export const T = {
   blue: '#7FB3D5',
   orange: '#FF8C00',
   red: '#EF5350',
+  blood: '#8A0F0F',
 };
 
 const colorCache = new Map<string, Color>();
