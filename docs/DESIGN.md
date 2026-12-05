@@ -518,7 +518,7 @@ Chapter {
 **落地**：
 - **左栏布局**：panel 224×720 @(-528,0)，地图 mapView 1056×720 @(112,0)。左栏自上而下：楼层/门禁卡/主角名/Lv攻防/HP条/气力条/目标/同伴头像行(32px)/技能竖排(160×40+30px头像)/菜单/跳过/虚拟摇杆(160×160)。msgLb 移地图底部 @(112,-336) outline2 无底。
 - **虚拟摇杆**：base Graphics 圆 r70 + knob 圆 r26，按住 0.18s 间隔自动连走，死区 12px、半径 56px；`doMove` 返回 boolean，被挡即暂停重复防 toast 刷屏。保留点按（点怪预览/点相邻格走）与方向键 WASD。
-- **标题界面**：铺满背景（**现 = 用户侧 AI 最终 key art `bg/title-bg.jpg`** 1280×720 linear 217KB，v3.3 第五稿验收定稿：斗篷主角+四同伴抱团 vs 马锁狗 Boss+马头骑士，哥特工厂夜景，见 4.19/PROMPTS v3 模板；`npm run bg:import` 导入 linear，程序化 bg:hd / 像素 bg:cocos 仅回退；缺帧回退 T.bgDeep），**「快跑啊大熊」+ 副标题「血汗工厂」**（改名轮）+ **血红色副标题 28px + 静态血迹垂滴 + 仅火星特效层**（blood token；全屏警报脉冲/标题呼吸保持移除，见 4.21/4.22）；**居中像素主角预览已删除**；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
+- **标题界面**：铺满背景（**现 = 用户侧 AI 最终 key art `bg/title-bg.png`** 960×540 linear 374KB（160 色量化），v3.3 第五稿验收定稿：斗篷主角+四同伴抱团 vs 马锁狗 Boss+马头骑士，哥特工厂夜景，见 4.19/4.24/PROMPTS v3 模板；`npm run bg:import` 导入 linear（≥960×540 且 ≤400KB），程序化 bg:hd / 像素 bg:cocos 仅回退；缺帧回退 T.bgDeep），**boot 加载界面（进度条+百分比，资源全就绪才进标题）+ 标题音乐 setScene('title')**（4.24），**「快跑啊大熊」+ 副标题「血汗工厂」**（改名轮）+ **血红色副标题 28px + 静态血迹垂滴 + 仅火星特效层**（blood token；全屏警报脉冲/标题呼吸保持移除，见 4.21/4.22）；**居中像素主角预览已删除**；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
 - **同伴头像**：复用 species 精灵（chaos=brown/强熊=panda/川宝=sun/幻幻=spectacled），主角技能钮用 hero body 层；进 HUD 同伴行(32)/技能钮(30)/同伴弹窗(44)。零新美术。
 - **技能特效**：MapView fx 层 floatText(飘字)/burst(命中环)/lunge(主角前冲) + TowerManager banner(技能名/升级/营救/进层横幅)。combat→burst+伤害飘字+lunge+技能名横幅，hurt/pickup→飘字。全 tween+Graphics，零新美术，色值复用 T 无新色。
 
@@ -667,6 +667,40 @@ Chapter {
 **验证门**：129 测试 / typecheck / check:cocos ALL PASSED / build 60.8kb；assets 1864KB。详见 TECH §10.30、DECISIONS。
 
 **下一轮**：用户重跑验火星不卡 + 字号观感；形象面板 128 组合+弹窗摇杆门控；微信端干净重建+真机验。
+
+### 4.23 真机背景缺失定位 + 菜单加载期守卫轮（2026-12-05，已落地）
+
+**用户报障两条**：①「微信开发工具模拟器正常，发布到手机加载不出来图片」（截图标题背景为纯 T.bgDeep 深绿，主标题/血迹/火星/按钮均正常）；②真机 `MiniProgramError: Cannot read properties of undefined (reading 'muted')`，栈 `o.detail ← a.showMenu`。
+
+**①根因＝构建产物缺 pack 合并文件，非代码非 jpg 编码**。真机 vConsole 决定性错误：`readFile:fail no such file "assets/resources/import/08/0862c08c2.json"`。builder 按 `config.json` 的 `packs` 把多个子资产合并进以哈希命名的单个 json；该包引用 `0862c08c2` 但文件未随包发出 → `resources.load('bg/title-bg/spriteFrame')` 失败 → `loadFrame` 吞错 resolve → `frames['bg:title']` 空 → showTitle 走 whiteFrame + T.bgDeep 回退（即截图纯绿）。已排除：jpg 本体（PIL 验 JPEG RGB 1280×720 baseline 非渐进）、meta（uuid/6c48a/f9941 齐全）、引擎扩展名映射（downloader.ts `.jpg`→downloadImage 与 png 同路）、git 入库（jpg+meta 均已跟踪并推送）。**修法在构建机**：pull → 删 build/wechatgame* → 清 library/temp → 填真实 AppID 干净重建 → DevTools 开新目录（非 -001）+ 清缓存 → 预览/上传。本机仅存 12/2 陈旧 wechatgame-001（无 bg 无 boss10），与真机产物无关。
+
+**②根因＝加载期菜单按钮无守卫**。`buildRoot()` 在 onLoad 同步建 topBar，`menuBtn`(≡) 立即 active 并绑 showMenu；`this.save` 只在 `loadAll().then()` 里赋值。真机解码 1.5MB mp3 + 217KB jpg 明显慢于模拟器，加载窗口内点 ≡ → `this.save.muted` 抛错。`doMove`/`doSkipTutorial` 早有 `!this.ready || !this.playing` 守卫，MoveInput 默认 active=false，**showMenu 是唯一漏网入口**。修：首行加 `if (!this.ready) return;`（与 persist 的 `if (!this.save) return;` 同风格）。
+
+**audit:build 增强（把本次坑固化为门）**：新增全局 packs 完整性检查（`cfg.packs` 每键必须在 import/ 下有对应 `<hash>.json`，缺则 FAIL 并提示真机 readFile:fail）；新增 3b 组标题背景专项（源图唯一 / bg spriteFrame 在包内 / 纹理可解析 / bundle path 暴露 / native 原图存在）；修正原 spriteCount 把 bg 的 @f9941 误计入 sprites 致数量断言必败的缺陷（bg 单独计数，linear 采样不触发 NEAREST 警告）。对陈旧 -001 跑：正确报出 bg 缺失 + boss10 缺失 + packs 完整（1/1）。
+
+**gate**：+1 断言——showMenu/doMove/doSkipTutorial 三个触摸入口均须 ready 守卫。
+
+**验证门**：129 测试 / typecheck / check:cocos ALL PASSED（11 组）/ build 60.8kb。详见 TECH §10.31、DECISIONS。
+
+**下一轮**：构建机干净重建后真机复验背景与菜单；形象面板 128 组合+弹窗摇杆门控。
+
+### 4.24 PNG 量化入库 + 标题音乐 + boot 加载界面轮（2026-12-05，已落地）
+
+**用户三诉求**：①「我做了 Png 的图片 你重新试一下」（新出 `dist/bearsbattle.png`）；②「进入游戏前的页面没有音乐 看看是不是哪里有问题」；③「如果要加载 可以做一个加载界面然后所有资源准备完毕了再加载」；完成后提交发布。
+
+**①PNG 入库与体积取舍**：源 PNG 1280×720 RGB **1461KB**，远超余量（assets 2048-1647=401KB；微信主包 4096-3400≈590KB，包壳含引擎 cc.js 1459KB + web-adapter 100KB）。Pillow 候选实测：1280×720 q256=725KB / q128=602KB；1024×576 q256=478KB；960×540 q256=421KB / **q160=374KB** / q128=351KB；880×495 q256=357KB；960×540 无损 RGB=908KB。**选 960×540 @160 色 MEDIANCUT（373.7KB）**——分辨率优先于色深（全屏厚涂背景放大 1.33× 由 linear 过滤平滑），雾面渐变量化带纹轻微、目视验收通过。`bg:import` 落 `title-bg.png`（**uuid 保留**、删 title-bg.jpg+.meta）→ assets **2021KB/2048KB**。
+
+**规格变更（双守门）**：bg:import 与 check:cocos 的 HD 下限 **1280×720 → 960×540**（仍严格 16:9）；**新增 bg ≤400KB 体积门**（import 脚本拒绝 + gate 断言）。理由：双重包体约束下 1280×720 量化 PNG 最小 602KB 仍超门；放宽分辨率是守门的唯一可行解，登记 DECISIONS。
+
+**②标题音乐根因**：`AudioMgr.setScene` 此前**只被局内 `refresh()` 调用**；标题页 `currentKey=''`、`music.clip=null` → `apply()` 无 clip 可播 → 无声。修：`showTitle` 末尾 `this.audio.setScene('title', false)`（title 在 MUSIC_CLIPS 内；返回主界面/声音开关重进标题 likewise）。微信 InnerAudioContext 不受浏览器 autoplay 手势限制，`unlock()` 仅补一次 apply。
+
+**③boot 加载界面**：`showLoading()` 全屏遮罩（T.ink 底 + 「快跑啊大熊」40 bold goldHi outline3 @60 + 百分比 18 textDim @-10 + 320×8 进度条 bgPanel/goldHi @-50 anchorX=0）+ swallow 触摸；`track<T>()` 包装 loadAll 全部 promise（4 json + 层文件 + tiles/fur/hair/gender/kinds 精灵 + bg + audio.load），`loadTotal` 分三段预置（4 → +order.length → +美术+2），settle 即 `bumpLoad()` 更新百分比与条宽；`.then` 内 `hideLoading()` 再 `showTitle()`；`.catch` 保留遮罩改文案「资源加载失败，请重启小游戏」。顺带双保险消除加载窗口内 ≡ 可点（遮罩 swallow + §4.23 的 ready 守卫）。
+
+**gate**：+3 断言（loading/track/失败文案齐全、showTitle 调 setScene('title')、bg ≤400KB）；尺寸断言改写 ≥960×540。**验证门全绿**：129 测试 / typecheck / check:cocos ALL PASSED / build 60.8kb；assets 2021KB。详见 TECH §10.32、DECISIONS。
+
+**注意**：真机背景缺件的根因是 **packs 合并文件缺件（§4.23）**，换 PNG 不改变该结论——构建机仍须干净重建后真机复验。
+
+**下一轮**：构建机干净重建+真机复验（背景/音乐/加载界面/菜单）；形象面板 128 组合+弹窗摇杆门控。
 
 ## 讨论记录
 

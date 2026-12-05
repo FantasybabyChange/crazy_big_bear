@@ -456,7 +456,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **同伴头像 `mkPortrait(parent,owner,size,x,y)`**：Sprite sizeMode 先 CUSTOM；`owner==='hero'` → `frames['hero:body-'+appearance.fur]`，否则 `frames['ent:'+companions[owner].species]`；缺帧回退 `whiteFrame()` + `T.bgCardHi`。用于 companionRow(30)、showCompanions(44)。**零新美术**（species 精灵已加载）。
 
-**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**现 = 用户 AI 最终 key art `title-bg.jpg` linear 217KB**，`bg:import` 导入，见 §10.27；程序化 bg:hd / 160×90 像素 bg:cocos 仅回退；缺帧回退 whiteFrame+`T.bgDeep`）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；**「快跑啊大熊」54 bold goldHi outline3 @210、副标题「血汗工厂」28 bold blood outline2 @160 + 静态血迹垂滴**（改名轮 §10.28、血迹轮 §10.29、加大+火星回归 §10.30）；**居中像素主角预览已删除**；**仅火星特效层**（14 火星 repeatForever + titleFx/stopTitleFx 清理；全屏警报脉冲/标题呼吸保持移除，§10.29/§10.30）；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
+**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**现 = 用户 AI 最终 key art `title-bg.png` 960×540 linear 374KB（160 色量化）**，`bg:import` 导入，见 §10.27/§10.32；程序化 bg:hd / 160×90 像素 bg:cocos 仅回退；缺帧回退 whiteFrame+`T.bgDeep`）+ **`audio.setScene('title', false)` 起标题音乐**（§10.32）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；**「快跑啊大熊」54 bold goldHi outline3 @210、副标题「血汗工厂」28 bold blood outline2 @160 + 静态血迹垂滴**（改名轮 §10.28、血迹轮 §10.29、加大+火星回归 §10.30）；**居中像素主角预览已删除**；**仅火星特效层**（14 火星 repeatForever + titleFx/stopTitleFx 清理；全屏警报脉冲/标题呼吸保持移除，§10.29/§10.30）；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
 
 **装备/背包/同伴/操作说明/形象/重开全走弹窗**，复用 `UiKit.detail(build, h)`：
 
@@ -983,4 +983,46 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **验证门全绿**：129 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组）/ build 60.8kb；assets 1864KB。纯视图+桩+gate，core/data 未动 → 无需 sync:cocos。
 
 **教训（通用）**：Cocos 3.8.8 任何含 `.call`/`.set` 瞬时动作的循环 tween 必须 `.union().repeatForever()`；repeatForever 只重复最后一个动作而非整条链。
+
+### 10.31 真机背景缺失（packs 合并文件缺件）+ showMenu 加载期守卫（2026-12-05）
+
+**报障一：模拟器正常、真机标题背景纯深绿**。截图背景色恰为 `T.bgDeep`，即 `showTitle` 的 `else { whiteFrame + T.bgDeep }` 回退分支 → `frames['bg:title']` 为空 → `loadFrame` 走了 error 分支（非 GPU/渲染问题）。真机 vConsole 给出决定性错误：
+
+```
+WAGame.js:1 readFile:fail no such file "assets/resources/import/08/0862c08c2.json"
+```
+
+**机制**：Cocos builder 按 `assets/resources/config.json` 的 `packs`（`{ "<哈希>": [uuid索引…] }`）把多个子资产合并进单个 `import/<前2位>/<哈希>.json`。本机 12/2 陈旧构建实测 `packs = { "0bd58d9e6": [3,4,6,2,5,7,8,9,10,12,11,13] }`，对应 `import/0b/0bd58d9e6.json` 存在。真机那份产物 `config.json` 引用了 `0862c08c2` 但该文件**未随包发出** → 依赖解析失败 → `resources.load('bg/title-bg/spriteFrame')` 报错 → `loadFrame` 吞错 `resolve()` → 绿色回退。**属构建/打包不一致，非代码缺陷**。
+
+**逐项排除**：①jpg 本体——PIL 读出 `JPEG RGB (1280,720) progressive=None subsampling=None`（baseline，非渐进）；②meta——`ver 1.0.27 / importer image / uuid 2662d14b-7573-442d-973e-1f79c996a20d / files ['.jpg','.json']`，subMetas `@6c48a` texture（linear/linear/mipfilter none/clamp）+ `@f9941` sprite-frame（1280×720、trimType none、packable false），userData `hasAlpha:false`、`redirect @6c48a`，齐全合法；③引擎——`asset-manager/downloader.ts:263-271` 把 `.png/.jpg/.jpeg/…` 全映射到同一 `downloadImage`，`download-dom-image.ts` 用 `new ccwindow.Image()`（小游戏＝`wx.createImage()`）+ `img.src=url`，失败抛 `getError(4930,url)`，**jpg 无特殊歧视**；④git——`git ls-files` 确认 `title-bg.jpg` 与 `.meta` 均已跟踪，`git check-ignore` 无命中，已随 `0fd756b` 推送。
+
+**修法（构建机执行）**：`git pull` → 删 `bear_cocos/build/wechatgame*` → 清 `bear_cocos/library/`、`temp/` → Cocos 重导入确认 Assets 面板有 `resources/bg/title-bg.jpg` → Build 微信小游戏 + 填**真实 AppID**（占位符 `wx6ac3f5090a6b99c5` 无法上传）→ `npm run audit:build` 须全绿 → DevTools 打开**新构建目录**（非 -001）+ 清缓存全部清除 → 预览/上传。本机只有 `wechatgame-001`（2026/12/2 14:42，早于 12/5 jpg 入库），其 `config.json` 无 bg uuid、native 下无 `*2662d14b*`，与真机产物无关。
+
+**报障二：`MiniProgramError: Cannot read properties of undefined (reading 'muted')`，栈 `o.detail ← a.showMenu`**。根因＝**加载期菜单按钮无守卫**：`onLoad` 同步调 `buildRoot()`，其中 `menuBtn`(≡) 建好即 active 并 `onBtn(..., () => this.showMenu())`；而 `this.save` 只在 `loadAll().then()` 内赋值（`TowerManager.ts:131-139`）。真机解码 ~1.5MB mp3 + 217KB jpg + 全部精灵明显慢于模拟器，加载窗口内点 ≡ → `showMenu` 构造 items 时读 `this.save.muted`（:661）→ undefined 抛错。对照：`doMove`(:482) 与 `doSkipTutorial`(:793) 早有 `if (!this.ready || !this.playing) return`，`MoveInput.active` 默认 false，`persist` 有 `if (!this.save) return`，`unlockAudio` 有 `if (this.audio)` —— **showMenu 是唯一漏网入口**。修：首行加 `if (!this.ready) return;`。
+
+**audit:build 增强（坑固化为门）**：①全局 packs 完整性——`Object.keys(cfg.packs)` 每个键必须在 `import/` 下有 `<哈希>.json`，缺则 FAIL 并写明真机症状 `readFile:fail no such file`；②新增 `3b. title background (HD image)` 组——源图唯一（png/jpg/jpeg）、bg spriteFrame 在包内、bg 纹理可解析、`bg/<base>/spriteFrame` bundle path 暴露、native 原图按 uuid 前缀命中 1 个；③**修正既有缺陷**——原 sprite 循环统计所有 `@f9941.json`，bg 入库后会把 bg 误计入 sprites 使 `spriteCount === names.length` 必败；现按 `sfName === bgBase` 分流（`bgCount`/`bgBad` 独立），且 bg 的 linear 采样不触发 NEAREST 补偿警告。对陈旧 -001 实跑：正确报出 bg 缺失（spriteFrame 0 / path 未暴露）+ boss10 缺失，packs 完整性 1/1 通过。
+
+**gate**：check-cocos +1 断言——`showMenu`/`doMove`/`doSkipTutorial` 三个触摸入口均须 ready 守卫（消息写明 menuBtn 自 buildRoot 即活跃、真机慢加载窗口内点击读 undefined.muted）。
+
+**验证门全绿**：129 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组）/ build 60.8kb。纯视图+工具+gate，core/data 未动 → 无需 sync:cocos。
+
+**教训（通用）**：①「模拟器正常真机缺图」先取真机 vConsole 原文，`readFile:fail no such file import/**/<哈希>.json` 直指 packs 合并文件缺件＝构建不一致，干净重建而非改代码；②凡 onLoad 同步建 UI 而数据异步就绪者，**每个触摸入口**都要 ready 守卫，真机加载窗口远长于模拟器。
+
+### 10.32 PNG 量化入库 + 标题音乐 setScene + boot 加载界面（2026-12-05）
+
+**触发**：用户新出 `dist/bearsbattle.png`（1280×720 RGB **1461KB**）要求换 PNG 重试；报标题页无音乐；要求加载界面「所有资源准备完毕了再加载」；完成后提交发布。
+
+**体积取舍（Pillow 实测候选）**：1280×720 q256=725.1KB / q128=602.0KB；1024×576 q256=477.8KB；960×540 q256=421.5KB / **q160=373.7KB** / q192=393.3KB / q128=351.5KB；880×495 q256=357.2KB；960×540 无损 RGB=908.4KB。预算：assets 门 2048KB − 非 bg 1647KB = **401KB**；微信主包 4096KB − 陈旧包壳 3400KB（cc.js 1459 + web-adapter 100 + internal 109 + 音频 1493 + 其余）≈ **590KB**。**定 960×540 @160 色 MEDIANCUT = 373.7KB**（`dist/bgcand-q160-960.png`），目视验收带纹轻微。`npm run bg:import -- dist/bgcand-q160-960.png` → `resources/bg/title-bg.png`（linear、**uuid 2662d14b-… 保留**、rmSync 删 title-bg.jpg+.meta）→ assets **2021KB**。
+
+**规格变更**：`import-title-bg.mjs` 下限 `w<1280||h<720` → `w<960||h<540`（16:9 校验不变）+ **新增 `buf.length > 400*1024` 拒绝**；`check-cocos.mjs` `bgHd` 改 `bgW>=960 && bgH>=540 && 16:9` + **新增 bg ≤400KB 断言**。理由见 DECISIONS：1280×720 量化 PNG 最小 602KB 超双门。
+
+**标题音乐根因与修**：`AudioMgr` 的 `setScene(biome,battle)` 是唯一给 `music.clip` 赋值并 `apply()` 起播的入口，而它**只被 `TowerManager.refresh()`（局内）调用**；标题页 `currentKey=''`、`music.clip=null`，`apply()` 的 `this.music.clip && !playing` 条件不成立 → 静音。修：`showTitle()` 末尾加 `this.audio.setScene('title', false);`（'title' 在 MUSIC_CLIPS；`setScene` 的 fallback 'forest' 不会触发）。返回主界面/声音开关重建标题时同样起播；`startGame→refresh` 切局内 biome。微信侧 AudioSource 走 InnerAudioContext，无浏览器 autoplay 手势门槛；`unlock()`（TOUCH_START）仅置 unlocked + apply 兜底。
+
+**加载界面实现**：新增字段 `loadingRoot/loadingLb/loadingFill/loadDone/loadTotal`。`onLoad` 在 `loadAll()` 前 `showLoading()`：`mkNode('loading', this.node, 1280, 720, 0, 0)`（buildRoot 之后创建故在 topBar 之上）+ `mkRect` ink 底 + 标题 40 goldHi + `loadingLb` 百分比 + 320×8 条（`UITransform.anchorX=0`、初始宽 0）+ TOUCH_START/END swallow。`track<T>(p)` 以 then 双回调计数（成功/失败都 bump，失败 rethrow）；`loadAll` 三段预置 `loadTotal`：起始 4（hero/companions/equips/index）→ `+= index.order.length`（层文件）→ `+= tiles.length + FUR_IDS.length + HAIR_IDS.length + GENDER_IDS.length + kinds.length + 2`（美术 + bg + audio.load）；`tileNames()/entityKinds()` 提前到 jobs 构建前。`bumpLoad()` 更新 `加载中 ${round(done/total*100)}%` 与条宽 `320*r`。`.then`：parseSave/hasSave/ready 后 `hideLoading()`（removeFromParent+destroy+置空）再 `showTitle()`；`.catch`：console.error + 遮罩文案改「资源加载失败，请重启小游戏」（不再露出可点菜单）。
+
+**gate**：+3 断言——①showLoading/hideLoading/调用点/track/`mkNode('loading'…)`/失败文案齐全；②`this.audio.setScene('title', false);` 存在；③bg ≤400KB。尺寸断言改写 ≥960×540（16:9 与 filter 一致性断言保留）。
+
+**验证门全绿**：129 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组）/ build 60.8kb；assets 2021KB（audio 1493 + sprites 4 + tiles 3 + bg 374 + data 16 + code 131）。core/data 未动 → 无需 sync:cocos；无新 cc API → 桩无需补。
+
+**遗留**：真机 packs 缺件（§10.31）须构建机干净重建复验；本轮 PNG/音乐/加载界面均须进真机产物验收。
 

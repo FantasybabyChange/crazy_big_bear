@@ -410,6 +410,7 @@ check(/setContentSize\(VIEW_W \* CELL, VIEW_H \* CELL\)/.test(mvSrc), 'MapView n
 
 check(/VIEW_W \* CELL, VIEW_H \* CELL, 0, MAP_Y/.test(tm), 'TowerManager places map at 1232x616 viewport below the two-row top HUD band (layout F6)');
 check(/private showMenu\(\)/.test(tm) && /private showEquip\(\)/.test(tm) && /private showInventory\(\)/.test(tm) && /private showCompanions\(\)/.test(tm) && /private showHelp\(\)/.test(tm), 'equipment/inventory/companions/help moved into modal popups (no persistent right panel)');
+check(/private showMenu\(\): void \{\s*if \(!this\.ready\) return;/.test(tm) && /private doMove\(dir: Dir, skills\?: TowerSkillDef\[\]\): boolean \{\s*if \(!this\.ready \|\| !this\.playing\) return false;/.test(tm) && /private doSkipTutorial\(\): void \{\s*if \(!this\.ready \|\| !this\.playing\) return;/.test(tm), 'every touch entry point guards ready: menuBtn is live from buildRoot before loadAll resolves, so tapping it during the slow on-device asset load read this.save.muted of undefined (MiniProgramError)');
 check(/const toggles: \{ btn: Btn; skill: TowerSkillDef \}\[\]/.test(tm) && /availableSkills/.test(tm), 'skills are toggleable buttons inside the combat popup, rebuilt from availableSkills');
 check(!/skillRow/.test(tm), 'persistent skill row removed (skills pop up on monster bump)');
 check(/private showCombatPreview/.test(tm) && /bestSkillCombo/.test(tm), 'bump-enemy shows combat preview with recommended skill combo preselected');
@@ -475,8 +476,9 @@ const bgDims = bgBuf ? imageSize(bgBuf) : { w: 0, h: 0 };
 const bgW = bgDims.w;
 const bgH = bgDims.h;
 const bgPixel = bgW === 160 && bgH === 90;
-const bgHd = bgW >= 1280 && bgH >= 720 && bgW * 9 === bgH * 16;
-check(!!bgBuf && (bgPixel || bgHd), `title background is 160x90 pixel placeholder (x8) or >=1280x720 16:9 HD import (got ${bgW}x${bgH})`);
+const bgHd = bgW >= 960 && bgH >= 540 && bgW * 9 === bgH * 16;
+check(!!bgBuf && (bgPixel || bgHd), `title background is 160x90 pixel placeholder (x8) or >=960x540 16:9 HD import (got ${bgW}x${bgH})`);
+check(!bgBuf || bgBuf.length <= 400 * 1024, `title bg ${bgBuf ? Math.round(bgBuf.length / 1024) : 0}KB within the 400KB bg budget (2MB assets / 4MB wechat main package incl. ~1.5MB engine + ~1.5MB audio)`);
 const bgFilter = bgBuf ? JSON.parse(readFileSync(bgPath + '.meta', 'utf8')).subMetas['6c48a'].userData.minfilter : '';
 check(bgHd ? bgFilter === 'linear' : bgFilter === 'nearest', `title-bg filter matches source: HD=linear, pixel placeholder=nearest (got ${bgFilter})`);
 check(/loadFrame\('bg:title', 'bg\/title-bg\/spriteFrame'\)/.test(tm) && /this\.frames\['bg:title'\]/.test(tm), 'title screen paints the fullscreen background sprite (F7 pixel placeholder / F8 HD import)');
@@ -498,6 +500,8 @@ check(/mkLabel\(t, '血汗工厂', 28, T\.blood/.test(tm) && /'blood'/.test(tm) 
 const rfCount = (tm.match(/\.repeatForever\(\)/g) || []).length;
 const unionRfCount = (tm.match(/\.union\(\)\.repeatForever\(\)/g) || []).length;
 check(rfCount === 2 && unionRfCount === rfCount, 'every repeatForever is preceded by union(): 3.8.8 repeatForever after .call() pops the instant action into Repeat(call, MAX_SAFE_INTEGER), whose zero-duration inner never advances _nextDt -> ~9e15-iteration while loop in one frame = hard freeze');
+check(/private showLoading\(\): void \{/.test(tm) && /private hideLoading\(\): void \{/.test(tm) && /this\.showLoading\(\);/.test(tm) && /this\.hideLoading\(\);/.test(tm) && /private track<T>\(p: Promise<T>\): Promise<T>/.test(tm) && /mkNode\('loading', this\.node, 1280, 720, 0, 0\)/.test(tm) && /资源加载失败，请重启小游戏/.test(tm), 'boot shows a fullscreen loading overlay with progress until every tracked resource settles; load failure keeps the overlay with a restart hint (no live menu over an undefined save)');
+check(/this\.audio\.setScene\('title', false\);/.test(tm), 'title screen starts the title music loop (setScene used to be called only from in-game refresh, leaving the pre-game page silent)');
 const musicSrc = readFileSync(join(ROOT, 'core/music.ts'), 'utf8');
 check(/title: \{ id: 'title', root: 5\d, scale: MINOR, bpm: 6\d, lead: 'sine'/.test(musicSrc) && /title: \{[^}]*pad: 'wind', drums: 'none'/.test(musicSrc), 'title loop darkened (low minor root, slow bpm, sine lead, wind pad, no drums)');
 check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in HUD row2 right');

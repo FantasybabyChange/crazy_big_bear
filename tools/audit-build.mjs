@@ -60,6 +60,9 @@ console.log(`  info builder designResolution.policy=${settings?.screen?.designRe
 console.log('3. sprite asset integrity (texture resolvable)');
 const spriteDir = join(ROOT, 'bear_cocos/assets/resources/sprites');
 const names = readdirSync(spriteDir).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4));
+const bgDir = join(ROOT, 'bear_cocos/assets/resources/bg');
+const bgFiles = existsSync(bgDir) ? readdirSync(bgDir).filter((f) => /\.(png|jpe?g)$/i.test(f)) : [];
+const bgBase = bgFiles.length === 1 ? bgFiles[0].replace(/\.(png|jpe?g)$/i, '') : '';
 const cfg = JSON.parse(readFileSync(join(B, 'assets/resources/config.json'), 'utf8'));
 const uuidIndex = new Map(cfg.uuids.map((u, i) => [u, i]));
 const packFile = new Map();
@@ -99,19 +102,21 @@ function textureBase(compressedUuid) {
 let spriteCount = 0;
 let spriteBad = 0;
 let spriteWarn = 0;
+let bgCount = 0;
+let bgBad = 0;
 const builtNames = new Set();
 for (const [file, f] of byName) {
   if (!file.endsWith('@f9941.json')) continue;
-  spriteCount++;
   const sf = JSON.parse(readFileSync(f, 'utf8'));
   const sfName = sf?.[5]?.[0]?.name ?? file;
-  builtNames.add(sfName);
+  const isBg = !!bgBase && sfName === bgBase;
+  if (isBg) bgCount++; else { spriteCount++; builtNames.add(sfName); }
   const texUuid = sf?.[1]?.[0];
-  if (!texUuid || !texUuid.includes('@6c48a')) { bad(`sprite ${sfName}: _textureSource dependency missing`); spriteBad++; continue; }
+  if (!texUuid || !texUuid.includes('@6c48a')) { bad(`${isBg ? 'bg' : 'sprite'} ${sfName}: _textureSource dependency missing`); if (isBg) bgBad++; else spriteBad++; continue; }
   const r = textureBase(texUuid);
-  if (r.err) { bad(`sprite ${sfName}: ${r.err}`); spriteBad++; continue; }
+  if (r.err) { bad(`${isBg ? 'bg' : 'sprite'} ${sfName}: ${r.err}`); if (isBg) bgBad++; else spriteBad++; continue; }
   const invalid = r.bases.filter((b) => typeof b !== 'string' || /NaN|undefined/.test(b));
-  if (invalid.length) {
+  if (invalid.length && !isBg) {
     warn(`sprite ${sfName}: meta sampler base "${invalid[0]}" invalid, runtime setFilters(NEAREST) compensates - set meta filter to 'nearest' and reimport`);
     spriteWarn++;
   }
@@ -120,8 +125,30 @@ for (const n of names) if (!builtNames.has(n)) bad(`source sprite ${n} absent fr
 check(spriteCount === names.length, `${names.length} spriteFrame assets in build (found ${spriteCount})`);
 check(spriteBad === 0, 'every sprite texture resolvable (dependency + json present)');
 if (spriteWarn) console.log(`  info ${spriteWarn} sprite(s) rely on runtime filter override; reimport after meta fix to clear`);
-const pngs = walk(join(B, 'assets/resources/native')).filter((f) => f.endsWith('.png'));
+const nativeFiles = walk(join(B, 'assets/resources/native'));
+const baseName = (p) => p.replace(/\\/g, '/').split('/').pop();
+const pngs = nativeFiles.filter((f) => f.endsWith('.png'));
 check(pngs.length === names.length, `${names.length} native png present (found ${pngs.length})`);
+
+const packKeys = Object.keys(cfg.packs ?? {});
+let packMissing = 0;
+for (const pf of packKeys) {
+  if (!byName.has(`${pf}.json`)) { bad(`config.packs references ${pf}.json but that merge file is absent from import/ (device: readFile:fail no such file)`); packMissing++; }
+}
+check(packMissing === 0, `all ${packKeys.length} config.packs merge files present in import/`);
+
+console.log('3b. title background (HD image)');
+check(bgFiles.length === 1, `exactly one bg source image (found ${bgFiles.length})`);
+check(bgCount === 1, `bg spriteFrame "${bgBase}" in build (found ${bgCount})`);
+check(bgBad === 0, 'bg texture resolvable (dependency + pack/standalone json present)');
+const bgPath = `bg/${bgBase}/spriteFrame`;
+const bgEntry = Object.entries(cfg.paths).find(([, v]) => v[0] === bgPath);
+check(!!bgEntry, `bundle path exposed: ${bgPath}`);
+if (bgEntry) {
+  const bgUuid = cfg.uuids[Number(bgEntry[0])].split('@')[0];
+  const hit = nativeFiles.filter((f) => baseName(f).startsWith(bgUuid));
+  check(hit.length === 1, `bg native image present (${bgUuid}.*, found ${hit.length})`);
+}
 
 console.log('4. bundle path exposure');
 const paths = Object.values(cfg.paths).map((v) => v[0]);

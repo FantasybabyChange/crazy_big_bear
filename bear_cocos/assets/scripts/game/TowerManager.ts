@@ -102,6 +102,11 @@ export class TowerManager extends Component {
   private hasSave = false;
   private titleRoot: Node | null = null;
   private titleFx: object[] = [];
+  private loadingRoot: Node | null = null;
+  private loadingLb: Label | null = null;
+  private loadingFill: UITransform | null = null;
+  private loadDone = 0;
+  private loadTotal = 0;
   private lastDir: Dir = 'down';
 
   private floorLb!: Label;
@@ -128,15 +133,69 @@ export class TowerManager extends Component {
     this.audio = mkNode('audio', this.node, 0, 0, 0, 0).addComponent(AudioMgr);
     input.on(Input.EventType.TOUCH_START, this.unlockAudio, this);
     game.on(Game.EVENT_HIDE, this.persist, this);
+    this.showLoading();
     this.loadAll()
       .then(() => {
         const raw = this.storage.get(TOWER_SAVE_KEY);
         this.save = parseSave(raw, this.data);
         this.hasSave = !!raw;
         this.ready = true;
+        this.hideLoading();
         this.showTitle();
       })
-      .catch((err) => console.error('tower resource load failed', err));
+      .catch((err) => {
+        console.error('tower resource load failed', err);
+        if (this.loadingLb) this.loadingLb.string = '资源加载失败，请重启小游戏';
+      });
+  }
+
+  private showLoading(): void {
+    const t = mkNode('loading', this.node, 1280, 720, 0, 0);
+    this.loadingRoot = t;
+    mkRect(t, 1280, 720, 0, 0, T.ink, 'bg');
+    mkLabel(t, '快跑啊大熊', 40, T.goldHi, 0, 60, { w: 900, bold: true, outline: 3 });
+    this.loadingLb = mkLabel(t, '加载中 0%', 18, T.textDim, 0, -10, { w: 900 });
+    mkRect(t, 320, 8, 0, -50, T.bgPanel, 'barBg');
+    const fill = mkRect(t, 320, 8, -160, -50, T.goldHi, 'barFill');
+    const ut = fill.getComponent(UITransform)!;
+    ut.anchorX = 0;
+    ut.setContentSize(0, 8);
+    this.loadingFill = ut;
+    const swallow = (e: EventTouch) => {
+      e.propagationStopped = true;
+    };
+    t.on(Node.EventType.TOUCH_START, swallow, this);
+    t.on(Node.EventType.TOUCH_END, swallow, this);
+  }
+
+  private hideLoading(): void {
+    if (this.loadingRoot) {
+      this.loadingRoot.removeFromParent();
+      this.loadingRoot.destroy();
+      this.loadingRoot = null;
+    }
+    this.loadingLb = null;
+    this.loadingFill = null;
+  }
+
+  private bumpLoad(): void {
+    this.loadDone++;
+    const r = this.loadTotal > 0 ? Math.min(1, this.loadDone / this.loadTotal) : 0;
+    if (this.loadingLb) this.loadingLb.string = `加载中 ${Math.round(r * 100)}%`;
+    if (this.loadingFill) this.loadingFill.setContentSize(320 * r, 8);
+  }
+
+  private track<T>(p: Promise<T>): Promise<T> {
+    return p.then(
+      (v) => {
+        this.bumpLoad();
+        return v;
+      },
+      (e) => {
+        this.bumpLoad();
+        throw e;
+      },
+    );
   }
 
   onDestroy(): void {
@@ -258,32 +317,35 @@ export class TowerManager extends Component {
   }
 
   private async loadAll(): Promise<void> {
+    this.loadTotal = 4;
     const [hero, companions, equips, index] = await Promise.all([
-      this.loadJson<HeroDef>('data/hero'),
-      this.loadJson<CompanionDef[]>('data/companions'),
-      this.loadJson<EquipDef[]>('data/equips'),
-      this.loadJson<FloorIndex>('data/floors/index'),
+      this.track(this.loadJson<HeroDef>('data/hero')),
+      this.track(this.loadJson<CompanionDef[]>('data/companions')),
+      this.track(this.loadJson<EquipDef[]>('data/equips')),
+      this.track(this.loadJson<FloorIndex>('data/floors/index')),
     ]);
+    this.loadTotal += index.order.length;
     const floorJobs: Promise<FloorDef>[] = [];
     for (let i = 0; i < index.order.length; i++) {
-      floorJobs.push(this.loadJson<FloorDef>('data/floors/' + floorFile(index.order[i])));
+      floorJobs.push(this.track(this.loadJson<FloorDef>('data/floors/' + floorFile(index.order[i]))));
     }
     const loaded = await Promise.all(floorJobs);
     const files: Record<string, FloorDef> = {};
     for (let i = 0; i < loaded.length; i++) files[floorFile(index.order[i])] = loaded[i];
     this.data = buildTowerData(hero, companions, equips, assembleFloors(index, files));
 
-    const jobs: Promise<void>[] = [];
     const tiles = this.tileNames();
-    for (let i = 0; i < tiles.length; i++) jobs.push(this.loadFrame('tile:' + tiles[i], `tiles/${tiles[i]}/spriteFrame`));
-    for (let i = 0; i < FUR_IDS.length; i++) jobs.push(this.loadFrame('hero:body-' + FUR_IDS[i], `sprites/hero/body-${FUR_IDS[i]}/spriteFrame`));
-    for (let i = 0; i < HAIR_IDS.length; i++) jobs.push(this.loadFrame('hero:hair-' + HAIR_IDS[i], `sprites/hero/hair-${HAIR_IDS[i]}/spriteFrame`));
-    for (let i = 0; i < GENDER_IDS.length; i++) jobs.push(this.loadFrame('hero:gender-' + GENDER_IDS[i], `sprites/hero/gender-${GENDER_IDS[i]}/spriteFrame`));
     const kinds = this.entityKinds();
-    for (let i = 0; i < kinds.length; i++) jobs.push(this.loadFrame('ent:' + kinds[i], `sprites/${kinds[i]}/spriteFrame`));
-    jobs.push(this.loadFrame('bg:title', 'bg/title-bg/spriteFrame'));
+    this.loadTotal += tiles.length + FUR_IDS.length + HAIR_IDS.length + GENDER_IDS.length + kinds.length + 2;
+    const jobs: Promise<void>[] = [];
+    for (let i = 0; i < tiles.length; i++) jobs.push(this.track(this.loadFrame('tile:' + tiles[i], `tiles/${tiles[i]}/spriteFrame`)));
+    for (let i = 0; i < FUR_IDS.length; i++) jobs.push(this.track(this.loadFrame('hero:body-' + FUR_IDS[i], `sprites/hero/body-${FUR_IDS[i]}/spriteFrame`)));
+    for (let i = 0; i < HAIR_IDS.length; i++) jobs.push(this.track(this.loadFrame('hero:hair-' + HAIR_IDS[i], `sprites/hero/hair-${HAIR_IDS[i]}/spriteFrame`)));
+    for (let i = 0; i < GENDER_IDS.length; i++) jobs.push(this.track(this.loadFrame('hero:gender-' + GENDER_IDS[i], `sprites/hero/gender-${GENDER_IDS[i]}/spriteFrame`)));
+    for (let i = 0; i < kinds.length; i++) jobs.push(this.track(this.loadFrame('ent:' + kinds[i], `sprites/${kinds[i]}/spriteFrame`)));
+    jobs.push(this.track(this.loadFrame('bg:title', 'bg/title-bg/spriteFrame')));
     await Promise.all(jobs);
-    await this.audio.load();
+    await this.track(this.audio.load());
     this.map.setFrames(this.frames);
   }
 
@@ -377,6 +439,7 @@ export class TowerManager extends Component {
       this.toggleMute();
       this.showTitle();
     });
+    this.audio.setScene('title', false);
     this.moveInput.setActive(false);
     this.ui.toastRoot.setSiblingIndex(root.children.length - 1);
     this.ui.modalRoot.setSiblingIndex(root.children.length - 1);
@@ -651,6 +714,7 @@ export class TowerManager extends Component {
   }
 
   private showMenu(): void {
+    if (!this.ready) return;
     this.ui.detail((box) => {
       mkLabel(box, '菜单', 22, T.goldHi, 0, 225, { w: 560, bold: true });
       const items: { label: string; act: () => void }[] = [

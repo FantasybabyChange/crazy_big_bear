@@ -26,7 +26,7 @@ function main() {
   const src = process.argv[2];
   if (!src) {
     console.error('usage: npm run bg:import -- <path-to-title-bg.png|jpg>');
-    console.error('  HD 16:9 PNG/JPEG, >=1280x720 (recommend 2560x1440 master; compress to fit the 2MB asset budget)');
+    console.error('  HD 16:9 PNG/JPEG, >=960x540 (recommend 2560x1440 master; quantize/downscale to fit the 2MB asset budget)');
     process.exit(1);
   }
   const srcPath = resolve(src);
@@ -35,8 +35,9 @@ function main() {
   let dims;
   try { dims = imageSize(buf); } catch (e) { console.error(`invalid image: ${e.message}`); process.exit(1); }
   const { w, h, ext } = dims;
-  if (w < 1280 || h < 720) { console.error(`HD title bg must be >=1280x720, got ${w}x${h}`); process.exit(1); }
-  if (w * 9 !== h * 16) { console.error(`HD title bg must be exactly 16:9, got ${w}x${h} (ratio ${(w / h).toFixed(4)}); use 2560x1440 / 1920x1080 / 1280x720`); process.exit(1); }
+  if (w < 960 || h < 540) { console.error(`HD title bg must be >=960x540, got ${w}x${h}`); process.exit(1); }
+  if (w * 9 !== h * 16) { console.error(`HD title bg must be exactly 16:9, got ${w}x${h} (ratio ${(w / h).toFixed(4)}); use 2560x1440 / 1920x1080 / 1280x720 / 960x540`); process.exit(1); }
+  if (buf.length > 400 * 1024) { console.error(`title bg ${Math.round(buf.length / 1024)}KB exceeds the 400KB bg budget (2MB assets / 4MB wechat main package); quantize to <=160 colors and/or downscale to 960x540`); process.exit(1); }
 
   const out = writeImage(OUT_DIR, 'title-bg', buf, w, h, 'linear', ext);
   for (const other of ['png', 'jpg']) {
