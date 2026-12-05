@@ -465,7 +465,7 @@ Chapter {
 
 **复用**：12 精灵（7 熊+5 杂兵，其中 spectacled/polar 释放留后续章节；四同伴用 brown/panda/sun/sloth）、12 音乐 loop、rng、Cocos 工程壳、Ui toolkit（token/节点工厂/UiKit dialogue/modal/toast）、Background AMBIENT 氛围、storage、微信构建链路、check:cocos/audit:build/sync:cocos 工具、tests 框架、export-sprites PNG 编码器（生成 tileset / 主角 / Boss）。
 
-**废弃**：battle.ts 自动战斗、growth.ts 放置经济、StageDef waves、BattleView 事件回放、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false`，且 onLoad 首行 `if (!this.enabled) return;` 自守卫**——3.8.8 的 onLoad 不受 _enabled 门控，只禁用会与新入口双份建 UI/音频；TowerManager 为活动入口，回滚 = 翻两个布尔）、蜂蜜库存（普通拾取）、本章重置、离线收益、小k/绿绿两只熊。
+**废弃**：battle.ts 自动战斗、growth.ts 放置经济、StageDef waves、BattleView 事件回放、GameManager 挂机循环（**Cocos 旧入口已于 2026-12-04 物理删除**：GameManager.ts/BattleView.ts/Background.ts 各含 meta 共 6 文件 + main.scene 摘除组件引用，GameRoot 只剩 TowerManager 活动入口；旧 core/data 与 preview 保留供冻结蓝本与 32 测试，见 TECH §10.21）、蜂蜜库存（普通拾取）、本章重置、离线收益、小k/绿绿两只熊。
 
 **重新引入（血汗工厂新实现，非复用旧放置代码）**：装备 3 槽位（武器/防具/饰品）、等级与经验成长。
 

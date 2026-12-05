@@ -510,7 +510,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 ### 10.8 复用 / 废弃 / 重新引入（代码层）
 
 **复用**：core/rng、core/music、core/save 取名链路（customName/nameFor）、platform/storage、Ui.ts（token/工厂/UiKit）、AudioMgr、export-sprites PNG 编码器、check-cocos/audit-build/sync-cocos、tests 框架、微信构建链路。**Background.ts AMBIENT 本轮未复用**（图素全不透明会遮住背景，见 §10.3）。
-**废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环（**组件保留在 main.scene 但 `_enabled:false` + onLoad 首行 enabled 自守卫**，回滚 = 翻两个布尔；见 §10.20）、preview（已冻结）、小k/绿绿数据与精灵占用。
+**废弃**：core/battle.ts、core/growth.ts（放置经济）、core/collection.ts 放置解锁逻辑（改同伴收集）、StageDef/waves、BattleView.ts、GameManager 挂机循环（**Cocos 旧入口已于 2026-12-04 物理删除**：GameManager.ts/BattleView.ts/Background.ts 各含 meta 共 6 文件删除 + main.scene 摘除组件引用，GameRoot 只剩 TowerManager；旧 core/data 与 preview 仍保留供冻结蓝本与 32 测试，见 §10.21）、preview（已冻结）、小k/绿绿数据与精灵占用。
 **重新引入（血汗工厂新实现，不复用旧放置代码）**：装备 3 槽位、等级/经验成长。
 **新增（阶段 1 已落地）**：core/tower-types.ts（数据模型）、core/tower.ts（战斗 + 移动/机关）、core/floor.ts（grid 解析 + 楼层状态）、core/progress.ts（等级/装备/气力/补给/技能）、core/tower-save.ts（存档 v3 + cloneSave + 取名；**第二轮升 v4**）、core/solver.ts（贪心 + BFS 求解器）、core/loader.ts 追加 `buildTowerData()`、data/hero.json、data/companions.json、data/equips.json、data/floors.json（F10；**P1 轮起拆为 data/floors/index.json + f<id>.json**）、tests/tower.test.ts。
 **新增（阶段 2 美术已落地）**：tools/png-meta.mjs（共享 PNG 编码器 + image meta + 字符画校验 + 翻转/旋转）、tools/art/tiles.mjs（29 图素）、tools/art/hero.mjs（18 主角层）、tools/export-tiles.mjs、tools/export-hero.mjs、export-sprites 追加 `boss10`（F10 金牌主管）并改为写 PNG+meta。
@@ -783,4 +783,29 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **有意偏离**：① 守卫而非物理移除（保住既有「保留禁用 + 布尔回滚」决策与 gate 只增不减）；② 对称给 TowerManager 也加守卫（当前它是 enabled，守卫冗余，但让回滚双向安全）；③ 不改 `AudioMgr` 做全局单例（根因是双入口而非音频管理器本身，改单例会掩盖问题且影响放置版回滚）；④ §10.12 历史段的错误论断按「历史保留」原则不改写，由本节更正。
 
 **下一轮**：① **DevTools/真机确认重叠消失**（静态门抓不到运行时双实例，本轮尚未跑真实产物）；② 微信端到端验收（GUI 重填真实 AppID → audit:build）；③ P2 TowerManager 拆分（826 行单体）；④ P4 旧代码物理隔离必要性上升（本 bug 说明「保留禁用」有引擎语义陷阱，若后续再踩可考虑彻底移除）。
+
+### 10.21 物理删除 Cocos 旧放置入口（2026-12-04，方案 A）
+
+**触发**：§10.20 的 enabled 守卫修复（commit `8b3e5ae`）推送后，用户仍报「build 成微信小游戏后两个 UI 重叠 + 摇杆拖不住」。
+
+**查明本机无新构建**：全 `D:\workspace` 唯一微信包 `bear_cocos/build/wechatgame-001`，`game.json` 时间 **2026-12-02 14:42**；其 `assets/main/index.js`（65075 字节）**只含 GameManager，无 TowerManager、无 `!this.enabled` 守卫** → 纯放置版旧包（115 文件，12 精灵 + 32 mp3，无 tiles/floors）。`temp/builder/log` 只有 `wechatgame2026-12-2 13-54.log`，当天无构建日志。profiles `outputName=wechatgame` 但磁盘无 `build/wechatgame` 目录，两处 appid 仍占位符。`library/.assets` 2026-12-04 23:44 已重导入守卫改动，只是没出包。用户答「另一份克隆/另一台机器构建」未给路径，跨盘搜索超时 → **那份克隆很可能没 pull `8b3e5ae`**。
+
+**用户决策**：「完全删除老的,保留新的玩法就好」。question 锁定边界 = **方案 A「只删 Cocos 旧入口」**（否掉方案 B「连 preview 与旧 core/data 一起彻底删」）。
+
+**依赖边界（`dist/dep-scan.mjs` + `dist/old-scan.mjs` 实测）**：
+
+- **TowerManager** → core floor/floor-manifest/loader/progress/tower/tower-save/tile-art/tower-types + platform/storage + view/MapView/MoveInput/Ui + AudioMgr；**不引用 battle/collection/growth/save/types 与 Background/BattleView**。
+- **已删 GameManager** → core battle/collection/growth/loader/save/types + storage + BattleView/Ui/AudioMgr；**BattleView** → core/types + Background；**Background** 无 core 依赖，只被 BattleView 引用。
+- **preview/main.ts（冻结）** → data bears/enemies/stages/story + core battle/growth/loader/save/collection/types + storage + audio/battleView/ui；**tests/core.test.ts** 32 测试依赖 battle/collection/growth/save/types/loader。
+- → 方案 A **必须保留**旧 core/data/preview/core.test.ts/build/dev；旧 core 仍编译进 Cocos 包但**无入口引用 → 永不执行 → 不重叠**。
+
+**scene 手术（`dist/remove-legacy-entry.mjs`，一次性，已执行）**：定位 scene 索引 7（`__type__='e1cecZjz45FNrpXoBbijNMP'`, `_enabled=false`）→ 从 `$[5]._components[1]` 摘除引用 → splice 数组 → 全量 `__id__` 重映射（>idx 减 1）→ 校验无 dangling、GameRoot 只剩 UITransform + TowerManager。实测 **21→20 objects，stripped=1，remapped=13，refs=29**。删 6 文件：`GameManager.ts(.meta)`/`BattleView.ts(.meta)`/`Background.ts(.meta)`。
+
+**gate 改写（只增不减，6 处，详见 DECISIONS 2026-12-04 删除轮条目）**：第 1 组 LEGACY_TYPES/LEGACY_FILES 必须不存在 + managerComps===1 + GameRoot 尺寸由 tmComp.node 取 + 新增 `_components.length===2`；第 3 组 SPRITES 改 import export-sprites 对象 + 反向断言旧 4 JSON 不得加载 + 新增「只有 TowerManager 可调 setDesignResolutionSize」；第 6 组删重复 import；第 11 组循环改单 TowerManager + 新增全局「AudioMgr 实例化站点恰好 1」+ 保留守卫断言（防御性）。
+
+**验证门全绿**：`npm test` **128 passed** / `npm run typecheck` 干净 / `npm run check:cocos` **ALL PASSED**（11 组，**139 metas、52 paths、13 目录、60 PNG、assets 1649KB = audio 1493 + sprites 4 + tiles 3 + bg 1 + data 16 + code 132**；较删除前 142 metas/55 paths/1709KB/code 192KB 减 3 metas/3 paths/60KB code）/ `npm run build` **60.8kb 未变**。未动 root core/data → **无需 sync:cocos**；preview 冻结未动。
+
+**有意偏离**：① 放弃 §10.20「守卫 + 布尔回滚」改物理删除（用户指令；守卫修复后用户仍报重叠，且本机无新构建无法证伪守卫方案，物理删除根除隐患）；② **TowerManager 的 enabled 守卫保留为防御性**（未来任何禁用组件仍须自守卫，红线 8 不变）；③ 旧 core/data/preview 保留（方案 A 边界，冻结蓝本 + 32 测试仍依赖）；④ §10.20 历史段不改写，由本节更正「保留禁用」决策已被物理删除取代。
+
+**下一轮**：① 用户那份克隆 `git pull` 最新 commit → GUI 重填真实 AppID → 重新构建 → 打开**新目录 `build/wechatgame`**（非 wechatgame-001）→ `audit:build` → DevTools/真机重测重叠与摇杆；② **摇杆拖不住**若删旧入口后仍坏，按 `MoveInput.ts` 独立排查（`active` 由 setActive 控制、`clickedThisFrame` 抑制 tap、joyActive/held/joyBase 状态机、全局 TOUCH_MOVE 与 node 级 TOUCH_START 分工）；③ P2 TowerManager 拆分（827 行）。
 

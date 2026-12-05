@@ -4,7 +4,7 @@
 目标：微信小游戏首发 → Web/H5 → Steam → 移动端。引擎 Cocos Creator 3.8.8 + TypeScript。
 本文记录已落地的移植实现与剩余构建步骤；H5 现状代码参考见 TECH.md，范围见 GDD.md，决策见 DECISIONS.md，血汗工厂技术设计见 TECH.md §10。
 
-> **血汗工厂转向影响（第五轮 + 第六轮主角/同伴细化 + 阶段 1 core + 阶段 2 美术/视图第一、二轮 + F11 教学层 + 试玩 UX 反馈轮 + 布局 F/F2 轮已落地）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环**已在血汗工厂版被替换**（MapView tileset 渲染 + MoveInput 移动输入 + TowerManager 移动探索循环已落地；**顶黑边 96px 双行 HUD + 地图 1232×616（22×11，CELL 56）+ 战争迷雾 + 摄像机整格吸附跟随 + 动态摇杆 + 技能撞怪弹窗点选 + 同伴头像 + 标题界面（铺满工厂背景）+ 技能特效 + 6 弹窗**，F10 扩到 31×23；**F11 教学层 21×11 小地图居中、无迷雾、可跳过、收获不带入 F10**；旧 GameManager 组件保留在 main.scene 但 `_enabled:false` **且 onLoad 首行 `if (!this.enabled) return;` 自守卫**（3.8.8 onLoad 不受 _enabled 门控，只禁用会与新入口双份建 UI/音频，见 TECH §10.20），回滚 = 翻两个布尔）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵（**F10 `boss10` 已出，其余 9 待阶段 4**）+ tileset 图集（**29 图素已出，legend 阶段 1 定稿**）+ **主角形象自定义分层资产 18 张已出（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。数据 companions.json/equips.json/hero.json + **floors/ 分层目录（P1 轮起：index.json manifest + f<id>.json 每层一个 FloorDef，原 floors.json 单数组已删）** **已落地并 sync 进 assets/resources/data**（**F11 教学层 + F10 31×23 已出**，F9–F1 待阶段 4；sync-cocos 与 check:cocos 的 walk 递归天然支持子目录，无需改工具）。
+> **血汗工厂转向影响（第五轮 + 第六轮主角/同伴细化 + 阶段 1 core + 阶段 2 美术/视图第一、二轮 + F11 教学层 + 试玩 UX 反馈轮 + 布局 F/F2 轮已落地）**：本文第 2-4 节描述的放置版渲染/战斗回放/主循环**已在血汗工厂版被替换**（MapView tileset 渲染 + MoveInput 移动输入 + TowerManager 移动探索循环已落地；**顶黑边 96px 双行 HUD + 地图 1232×616（22×11，CELL 56）+ 战争迷雾 + 摄像机整格吸附跟随 + 动态摇杆 + 技能撞怪弹窗点选 + 同伴头像 + 标题界面（铺满工厂背景）+ 技能特效 + 6 弹窗**，F10 扩到 31×23；**F11 教学层 21×11 小地图居中、无迷雾、可跳过、收获不带入 F10**；旧 GameManager/BattleView/Background **已于 2026-12-04 物理删除**——方案 A 只删 Cocos 旧入口：6 文件（各含 meta）+ main.scene 摘除组件引用（21→20 objects），GameRoot 只剩 TowerManager；旧 core/data 与 preview 保留供冻结蓝本与 32 测试，见 TECH §10.21。**本文第 2-4 节与第 8 节为放置版移植/修复的历史记录，所述 GameManager/BattleView/Background 文件已不存在**）。构建链路、验证工具（check:cocos/audit:build/sync:cocos）、精灵/音频管线、微信发布流程全部复用。新增美术：10 Boss 精灵（**F10 `boss10` 已出，其余 9 待阶段 4**）+ tileset 图集（**29 图素已出，legend 阶段 1 定稿**）+ **主角形象自定义分层资产 18 张已出（身体 8/发型 8/性别 2，只主角，性别 2×毛色 8×发型 8=128 组合）**，包体预估见第 0 节。**tiled-map 模块已裁剪，网格地图用 tileset 精灵渲染（非 TiledMap）**。数据 companions.json/equips.json/hero.json + **floors/ 分层目录（P1 轮起：index.json manifest + f<id>.json 每层一个 FloorDef，原 floors.json 单数组已删）** **已落地并 sync 进 assets/resources/data**（**F11 教学层 + F10 31×23 已出**，F9–F1 待阶段 4；sync-cocos 与 check:cocos 的 walk 递归天然支持子目录，无需改工具）。
 
 **本机已装 Cocos Creator 3.8.8**（引擎源码在 `C:\ProgramData\cocos\editors\Creator\3.8.8\resources\resources\3d\engine\cocos\`，可直接读来核实 API，见 DECISIONS 2026-12-03）。**微信开发者工具用户侧已装并已跑通放置版发布线**（见第 7-8 节）；ffmpeg 不在 PATH。血汗工厂版的微信端到端验收仍待在开发者工具里跑真实产物。已用「静态结构校验 + cc 类型桩真类型检查」作开发期门（见第 6 节），最终构建必须在用户的 Cocos 里跑。
 
@@ -13,7 +13,7 @@
 - 工具：Cocos Creator 3.8.8、微信开发者工具（稳定版）。Node 已有 v22.12.0。
 - 账号：mp.weixin.qq.com 注册微信小游戏账号（个人主体），拿到 AppID。**当前工程根 `project.config.json` 的 `wxd1001b264cb4f3a2` 与构建 profiles 的 `wx6ac3f5090a6b99c5` 都是 Cocos 内置占位符，不是自己的 AppID，用它们无法上传体验版**（audit:build 会 FAIL）。微信测试号同样不能上传/生成体验版，只能开发者工具预览+真机调试。
 - 资质：体验版免审核免资质，朋友扫码试玩；正式上线免费个人主体通常需软著 + 自审自查报告（以微信后台游戏类目要求为准）；含内购需企业主体 + 版号，本项目不做。
-- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1709KB**（音频 1493KB + 精灵/图素 PNG 7KB + 标题背景 1KB + 数据 **16KB** + 代码 **192KB**，**P1 分层 + 改名轮**后 check:cocos 实测），裁剪引擎后主包可容纳。**血汗工厂版剩余预估增量**：其余 9 Boss 精灵（约 +2KB）+ data/floors/ 补齐 F9–F1（**单层 31×23 量级，9 层约 +40KB**；P1 分层后每层独立文件，加层不影响既有层）+ 形象面板/剧情接线代码（约 +15KB），合计约 +57KB，仍远低于 4MB。音频 12 loops 复用不增。29 图素 + 主角分层 18 张 + F10 Boss + MapView/MoveInput/TowerManager（含**顶黑边双行 HUD/动态摇杆/标题界面/同伴头像/技能特效**/迷雾/技能弹窗/6 弹窗）+ **F11 教学层（21×11，复用 bat 精灵零新美术）**已计入当前 1709KB。**F8 标题高清化**：标题背景目标改高清非像素 key art（四同伴 vs 第一章最终 Boss「血汗工厂主」，用户侧 AI 出图 + `npm run bg:import` 导入 **linear** 过滤、严格 16:9 ≥1280×720、保留 uuid），现 160×90 像素占位（1KB）待替换；**高清 PNG 需压缩守住 2MB 资产门**（音频已 1493KB，余量 ~340KB → 标题图宜 ≤300KB，tinypng/pngquant 或降 1280×720）；若超出需压音频或把 title-bg 改微信子包/远程（待定决策）。导入脚本实测包体并预警，check:cocos 第 5 组守 2MB 门、第 4/9 组允许 bg/title-bg 为 linear 高清。
+- 包体：主包 4MB / 分包总 30MB / 远程不限。当前 `bear_cocos/assets` 合计 **1649KB**（音频 1493KB + 精灵/图素 PNG 7KB + 标题背景 1KB + 数据 **16KB** + 代码 **132KB**，**P1 分层 + 改名 + 旧入口删除轮**后 check:cocos 实测；删除 GameManager/BattleView/Background 三脚本省 60KB code），裁剪引擎后主包可容纳。**血汗工厂版剩余预估增量**：其余 9 Boss 精灵（约 +2KB）+ data/floors/ 补齐 F9–F1（**单层 31×23 量级，9 层约 +40KB**；P1 分层后每层独立文件，加层不影响既有层）+ 形象面板/剧情接线代码（约 +15KB），合计约 +57KB，仍远低于 4MB。音频 12 loops 复用不增。29 图素 + 主角分层 18 张 + F10 Boss + MapView/MoveInput/TowerManager（含**顶黑边双行 HUD/动态摇杆/标题界面/同伴头像/技能特效**/迷雾/技能弹窗/6 弹窗）+ **F11 教学层（21×11，复用 bat 精灵零新美术）**已计入当前 1709KB。**F8 标题高清化**：标题背景目标改高清非像素 key art（四同伴 vs 第一章最终 Boss「血汗工厂主」，用户侧 AI 出图 + `npm run bg:import` 导入 **linear** 过滤、严格 16:9 ≥1280×720、保留 uuid），现 160×90 像素占位（1KB）待替换；**高清 PNG 需压缩守住 2MB 资产门**（音频已 1493KB，余量 ~340KB → 标题图宜 ≤300KB，tinypng/pngquant 或降 1280×720）；若超出需压音频或把 title-bg 改微信子包/远程（待定决策）。导入脚本实测包体并预警，check:cocos 第 5 组守 2MB 门、第 4/9 组允许 bg/title-bg 为 linear 高清。
 - **存档体积（explored 字段）**：`FloorState.explored: string[]` 存已点亮格 `"x,y"`。单层 31×23=713 格全探索约 **5.7KB**（每格约 8 字节含引号逗号），10 层全探索约 **60KB**；F11 教学层 231 格全点亮约 **1.8KB**，但**下行/跳过时 `resetProgress` 清 `floors={}`，教学层状态不持久累积**。合计仍远低于微信单 key 10MB 上限。存档版本 **v4**，不做迁移（血汗工厂档未发布，旧档直接弃）。
 
 ## 1. 总体策略（已执行）
@@ -155,7 +155,7 @@ bear_cocos/
 **横屏与适配的两个独立开关（2026-12-03 核实）**：
 - **横竖屏**由构建面板 wechatgame 的 `orientation` 决定，落盘 `profiles/v2/packages/wechatgame.json` → `builder.options.wechatgame.orientation`，构建时写进产物 `build/wechatgame/game.json` 的 `deviceOrientation`。微信小游戏靠 `game.json` 定横竖屏，`portrait` 会让开发者工具强制竖屏、横屏内容被裁。本作必须 `landscape`。
 - **适配策略**由产物 `src/settings.json` → `screen.designResolution.policy` 决定，引擎 `cocos/ui/view.ts` 直接当 `ResolutionPolicy` 用：`0=EXACT_FIT 1=NO_BORDER 2=SHOW_ALL 3=FIXED_HEIGHT 4=FIXED_WIDTH`。本作 UI 是写死的 1280×720 布局，**必须 SHOW_ALL(2) 留黑边**；NO_BORDER(1) 取 max 缩放，在非 16:9 横屏手机上会裁掉顶栏/侧栏。
-- **验证门**：重建后读 `build/wechatgame/game.json` 应 `landscape`。**policy 不要指望产物=2**：wechatgame builder 恒出 `policy:1`(NO_BORDER)，project.json 双 false 也无效，构建面板无适配旋钮。故在两个入口管理器（`GameManager` / `TowerManager`）的 `onLoad` 里运行时强制 `view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL)`（发 design-resolution-changed，Canvas 自动重对齐 letterbox）；**该调用必须位于 `if (!this.enabled) return;` 守卫之后**，否则被禁用的旧入口也会执行（3.8.8 onLoad 不受 _enabled 门控，见 TECH §10.20）。真机/预览应见完整 UI + 黑边。
+- **验证门**：重建后读 `build/wechatgame/game.json` 应 `landscape`。**policy 不要指望产物=2**：wechatgame builder 恒出 `policy:1`(NO_BORDER)，project.json 双 false 也无效，构建面板无适配旋钮。故在活动入口 `TowerManager` 的 `onLoad` 里运行时强制 `view.setDesignResolutionSize(1280,720,ResolutionPolicy.SHOW_ALL)`（发 design-resolution-changed，Canvas 自动重对齐 letterbox；旧 GameManager 已物理删除，见 TECH §10.21）；**该调用必须位于 `if (!this.enabled) return;` 守卫之后**（防御性：3.8.8 onLoad 不受 _enabled 门控，任何禁用组件仍须自守卫，见 TECH §10.20）。真机/预览应见完整 UI + 黑边。
 
 ### 3.9 引擎模块裁剪
 `engine.json` 关闭：rich-text / physics-2d / physics-2d-box2d / profiler / particle-2d / video / webview / tiled-map / spine / spine-3.8 / dragon-bones（同时修掉了 physics-2d 与 box2d 的矛盾配置）。
@@ -352,11 +352,11 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 
 = `node tools/check-cocos.mjs && tsc -p tools/cocos-check/tsconfig.json`
 
-`tools/check-cocos.mjs` 五组静态检查：
+`tools/check-cocos.mjs` 多组静态检查（现 11 组，下列为前几组概要，完整断言以脚本为准）：
 
-1. **scene 结构**：所有 `__id__` 在范围内；parent/children 与 component/node 双向引用一致；GameManager 压缩 uuid 与 meta 匹配；Canvas↔Camera 接线；GameRoot 1280×720。
+1. **scene 结构**：所有 `__id__` 在范围内；parent/children 与 component/node 双向引用一致；**旧 GameManager/BattleView/Background 压缩 uuid 与文件必须不存在（LEGACY_TYPES/LEGACY_FILES）**，TowerManager 为唯一入口组件且 enabled；Canvas↔Camera 接线；GameRoot 1280×720（尺寸由 TowerManager 节点取，`_components` 恰 2 个）。
 2. **工程设置**：designResolution SHOW_ALL；9 个必需模块 enabled+included；10 个冗余模块已剥离。
-3. **资源引用**：从 AudioMgr 的 MUSIC_CLIPS/SFX_CLIPS、GameManager 的 SPRITES 常量正则提取，48 条 resources 路径全部在磁盘存在（跳过含 `${` 的模板）。
+3. **资源引用**：从 AudioMgr 的 MUSIC_CLIPS/SFX_CLIPS、**export-sprites.mjs 的 SPRITES 对象（Object.keys）** 提取 resources 路径全部在磁盘存在（跳过含 `${` 的模板）；**反向断言 assets 代码不得加载旧 bears/enemies/stages/story JSON**；全 assets/scripts 只有 TowerManager 可调 setDesignResolutionSize。
 4. **meta 完整性**：73 个 meta、uuid 唯一、无孤儿、9 个目录 meta 齐全、12 张精灵 nearest + trimType none + 全 16×16。
 5. **体积估算**：assets 1604KB < 2MB。
 
@@ -378,7 +378,7 @@ H5 的 `setTimeout` 全部改为 Cocos 机制：挂机间隔用 `update(dt)` 里
 - `npm test` 41/41（core 32 + music 9）
 - `npm run typecheck` 干净（根 tsconfig，不含 bear_cocos）
 - `npm run build` 60.8kb（H5 侧未受影响）
-- `npx esbuild bear_cocos/assets/scripts/game/GameManager.ts --bundle --external:cc` 成功（导入路径/语法全对）
+- `npx esbuild bear_cocos/assets/scripts/game/GameManager.ts --bundle --external:cc` 成功（放置版移植期记录；**GameManager 已于 2026-12-04 物理删除**，现活动入口为 TowerManager.ts，见 TECH §10.21）
 
 ### 待用户侧验证
 

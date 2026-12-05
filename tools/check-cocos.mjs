@@ -64,28 +64,35 @@ for (const { o, i } of nodes) {
 }
 ok('parent/children and component/node back-refs consistent');
 
-const gmMeta = JSON.parse(readFileSync(join(ASSETS, 'scripts/game/GameManager.ts.meta'), 'utf8'));
-const gmTypes = [compressUuid(gmMeta.uuid, 5), compressUuid(gmMeta.uuid, 2)];
-const gmComp = scene.find((o) => gmTypes.includes(o.__type__));
-check(!!gmComp, `GameManager component present (${gmTypes.join(' or ')})`);
+const LEGACY_TYPES = ['e1cecZjz45FNrpXoBbijNMP', 'e1zsZjz45FNrpXoBbijNMP'];
+const LEGACY_FILES = ['scripts/game/GameManager.ts', 'scripts/view/BattleView.ts', 'scripts/view/Background.ts'];
+let legacyBad = 0;
+for (const rel of LEGACY_FILES) {
+  for (const p of [join(ASSETS, rel), join(ASSETS, rel + '.meta')]) {
+    if (existsSync(p)) { bad(`legacy placement file must stay deleted: ${relative(ASSETS, p)}`); legacyBad++; }
+  }
+}
+if (scene.some((o) => LEGACY_TYPES.includes(o.__type__))) { bad('legacy GameManager component must not reappear in main.scene'); legacyBad++; }
+check(legacyBad === 0, 'legacy placement entry physically removed (GameManager/BattleView/Background + metas + scene component)');
 const tmMeta = JSON.parse(readFileSync(join(ASSETS, 'scripts/game/TowerManager.ts.meta'), 'utf8'));
 const tmTypes = [compressUuid(tmMeta.uuid, 5), compressUuid(tmMeta.uuid, 2)];
 const tmComp = scene.find((o) => tmTypes.includes(o.__type__));
 check(!!tmComp, `TowerManager component present (${tmTypes.join(' or ')})`);
-const enabledManagers = [gmComp, tmComp].filter((c) => c && c._enabled === true);
-check(enabledManagers.length === 1, `exactly one game manager enabled (found ${enabledManagers.length})`);
-check(!!tmComp && tmComp._enabled === true, 'TowerManager is the active entry (legacy GameManager disabled, not deleted)');
-check(!!gmComp && gmComp._enabled === false, 'legacy GameManager kept in scene but disabled (rollback = flip two _enabled flags)');
+const managerComps = scene.filter((o) => tmTypes.includes(o.__type__) || LEGACY_TYPES.includes(o.__type__));
+check(managerComps.length === 1, `exactly one game manager component in scene (found ${managerComps.length})`);
+check(!!tmComp && tmComp._enabled === true, 'TowerManager is the only entry and is enabled');
 const canvas = scene.find((o) => o.__type__ === 'cc.Canvas');
 check(!!canvas, 'cc.Canvas present');
 const cam = scene.find((o) => o.__type__ === 'cc.Camera');
 check(cam && cam._projection === 0 && cam._orthoHeight === 360, 'orthographic camera, orthoHeight 360');
 check(canvas && scene[canvas._cameraComponent.__id__] === cam, 'Canvas wired to Camera');
-if (gmComp) {
-  const rootT = scene[gmComp.node.__id__]._components.map((c) => scene[c.__id__]).find((c) => c.__type__ === 'cc.UITransform');
+if (tmComp) {
+  const rootNode = scene[tmComp.node.__id__];
+  const rootT = rootNode._components.map((c) => scene[c.__id__]).find((c) => c.__type__ === 'cc.UITransform');
   check(rootT && rootT._contentSize.width === 1280 && rootT._contentSize.height === 720, 'GameRoot 1280x720');
+  check(rootNode._components.length === 2, `GameRoot carries only UITransform + TowerManager (found ${rootNode._components.length})`);
 } else {
-  bad('GameRoot size check skipped: GameManager component missing');
+  bad('GameRoot size check skipped: TowerManager component missing');
 }
 
 console.log('2. project settings');
@@ -122,10 +129,16 @@ for (const m of musicBlock.matchAll(/'([^']+)'/g)) {
 }
 for (const m of sfxBlock.matchAll(/'([^']+)'/g)) audioNames.push(`sfx_${m[1]}`);
 for (const n of audioNames) wanted.add(`audio/${n}`);
-const gm = readFileSync(join(ASSETS, 'scripts/game/GameManager.ts'), 'utf8');
-const spriteBlock = gm.match(/SPRITES = \[([\s\S]*?)\]/)[1];
-for (const m of spriteBlock.matchAll(/'([^']+)'/g)) wanted.add(`sprites/${m[1]}/spriteFrame`);
-for (const n of ['bears', 'enemies', 'stages', 'story']) wanted.add(`data/${n}`);
+const { SPRITES } = await import('./export-sprites.mjs');
+for (const n of Object.keys(SPRITES)) wanted.add(`sprites/${n}/spriteFrame`);
+let legacyDataBad = 0;
+for (const f of files) {
+  const src = readFileSync(f, 'utf8');
+  for (const n of ['bears', 'enemies', 'stages', 'story']) {
+    if (src.includes(`data/${n}`)) { bad(`assets code must not load legacy placement data: ${relative(ASSETS, f)} -> data/${n}`); legacyDataBad++; }
+  }
+}
+check(legacyDataBad === 0, 'no assets code loads bears/enemies/stages/story (those JSONs stay only for the frozen preview)');
 for (const n of ['hero', 'companions', 'equips']) wanted.add(`data/${n}`);
 const floorIndex = JSON.parse(readFileSync(join(ROOT, 'data/floors/index.json'), 'utf8'));
 wanted.add('data/floors/index');
@@ -140,9 +153,13 @@ for (const f of files) {
   }
 }
 check(spritePathBad === 0, 'all sprite load paths use /spriteFrame sub-asset suffix');
-check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(gm), 'GameManager forces SHOW_ALL (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
+let drBad = 0;
+for (const f of files) {
+  if (/view\.setDesignResolutionSize\(/.test(readFileSync(f, 'utf8')) && !f.endsWith('TowerManager.ts')) { bad(`only TowerManager may set the design resolution: ${relative(ASSETS, f)}`); drBad++; }
+}
+check(drBad === 0, 'TowerManager is the sole setDesignResolutionSize caller (wechat builder emits NO_BORDER which crops fixed 1280x720 UI)');
 const tm = readFileSync(join(ASSETS, 'scripts/game/TowerManager.ts'), 'utf8');
-check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(tm), 'TowerManager forces SHOW_ALL (active entry must set it; the disabled GameManager self-guards onLoad)');
+check(/view\.setDesignResolutionSize\(1280,\s*720,\s*ResolutionPolicy\.SHOW_ALL\)/.test(tm), 'TowerManager forces SHOW_ALL (sole entry; wechat builder emits NO_BORDER)');
 
 let spreadBad = 0;
 const compiled = files.concat(walk(join(ASSETS, 'core')).filter((f) => f.endsWith('.ts')));
@@ -288,7 +305,6 @@ console.log('6. tile & hero art integrity');
 const { TILES, TILE_LEGEND } = await import('./art/tiles.mjs');
 const { HERO_LAYERS, FUR_IDS, HAIR_IDS, GENDER_IDS } = await import('./art/hero.mjs');
 const { validateArt } = await import('./png-meta.mjs');
-const { SPRITES } = await import('./export-sprites.mjs');
 
 const artProblems = validateArt('tiles', TILES).concat(validateArt('hero', HERO_LAYERS), validateArt('sprites', SPRITES));
 for (const p of artProblems) bad(`art: ${p}`);
@@ -562,7 +578,7 @@ check(docBad === 0, 'docs renamed in current sections only; DECISIONS / DESIGN è
 
 console.log('11. disabled-component onLoad guard (Cocos 3.8.8 onLoad is NOT gated by _enabled)');
 let guardBad = 0;
-for (const [name, src] of [['GameManager', gm], ['TowerManager', tm]]) {
+for (const [name, src] of [['TowerManager', tm]]) {
   const m = src.match(/onLoad\(\): void \{\n([\s\S]*?)\n  \}/);
   if (!m) { bad(`${name}: onLoad body not found`); guardBad++; continue; }
   const body = m[1];
@@ -583,9 +599,11 @@ for (const [name, src] of [['GameManager', gm], ['TowerManager', tm]]) {
     guardBad++;
   }
 }
-check(guardBad === 0, 'both managers self-guard onLoad and persist (disabled legacy entry builds no UI and no second AudioMgr)');
-check(/onLoad\(\): void \{\n\s*if \(!this\.enabled\) return;/.test(gm) && /onLoad\(\): void \{\n\s*if \(!this\.enabled\) return;/.test(tm), 'guard is symmetric so rollback = flip two _enabled flags still yields exactly one live entry');
-check(!!gmComp && !!tmComp && gmComp.node.__id__ === tmComp.node.__id__, 'both managers share one GameRoot node, so the enabled guard is the only thing preventing double UI/audio');
+check(guardBad === 0, 'the sole entry self-guards onLoad and persist (3.8.8 onLoad ignores _enabled, so a disabled component would still build UI/audio)');
+let audioSites = 0;
+for (const f of files) audioSites += (readFileSync(f, 'utf8').match(/addComponent\(AudioMgr\)/g) ?? []).length;
+check(audioSites === 1, `exactly one AudioMgr instantiation site in the whole assets/scripts tree (found ${audioSites}); two instances overlap music`);
+check(/onLoad\(\): void \{\n\s*if \(!this\.enabled\) return;/.test(tm), 'TowerManager keeps the enabled self-guard (defensive: any future disabled component must not build a second UI)');
 
 console.log(fail === 0 ? '\nALL CHECKS PASSED' : `\n${fail} CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);
