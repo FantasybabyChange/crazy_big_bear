@@ -457,7 +457,7 @@ check(!!teach && teach.enemy.hp === 60 && teach.enemy.atk === 21 && teach.enemy.
 check(!!teach && teach.pos.x === 5 && teach.pos.y === 4 && f11.grid[4][5] === '.', 'teaching enemy sits on the only passage between the two teaching bands');
 check(floorsData[0].id === 11 && floorsData.some((f) => f.id === 10), 'floor index ordered F11 then F10');
 
-console.log('9. layout F2: two-row top HUD band, fixed joystick, in-band icons, combat-popup skills');
+console.log('9. layout F2: two-row top HUD band, dynamic joystick, in-band icons, combat-popup skills');
 check(/const TOP_H = 96/.test(tm) && /const MAP_Y = -48/.test(tm), 'two-row top HUD band 96px, map centre MAP_Y=-48 (720-96=624, map 616 centred with 4px gaps)');
 check(/mkNode\('topBar', root, 1280, TOP_H, 0, 312\)/.test(tm), 'topBar spans full width at the top edge (HUD lives in the black band, not over the map)');
 check(/mkLabel\(bar, '', 15, T\.goldHi, -555, 24/.test(tm) && /mkLabel\(bar, '', 15, T\.goldHi, -540, -24/.test(tm), 'row1 holds floor label, row2 holds the hero stat block on the left');
@@ -476,11 +476,12 @@ check(bgHd ? bgFilter === 'linear' : bgFilter === 'nearest', `title-bg filter ma
 check(/loadFrame\('bg:title', 'bg\/title-bg\/spriteFrame'\)/.test(tm) && /this\.frames\['bg:title'\]/.test(tm), 'title screen paints the fullscreen background sprite (F7 pixel placeholder / F8 HD import)');
 check(!/PANEL_W|MAP_X|mkNode\('panel'/.test(tm), 'left panel removed (layout F is a full-width map)');
 check(/private buildJoystick/.test(miSrc) && /TOUCH_MOVE/.test(miSrc) && /JOY_INTERVAL/.test(miSrc), 'MoveInput builds a virtual joystick with touch-move tracking and auto-repeat');
-check(/joyCX/.test(miSrc) && /joyCY/.test(miSrc) && /JOY_MARGIN/.test(miSrc) && !/JOY_HALF_X/.test(miSrc), 'fixed joystick: stick sits at a constant bottom-left centre (joyCX/joyCY inset by JOY_MARGIN), no fingertip spawn');
+check(/joyBase\.setPosition/.test(miSrc) && /joyBase\.active = true/.test(miSrc) && /joyBase\.active = false/.test(miSrc) && !/joyCX|joyCY|JOY_MARGIN/.test(miSrc), 'dynamic joystick: hidden by default, spawns at fingertip on press (setPosition + active=true), hides on release (active=false), no fixed centre');
+check(/local\.x >= 0/.test(miSrc), 'joystick only spawns on the left half of the map (local.x < 0); right-half presses are ignored');
 check(/setJoyOpacity/.test(miSrc) && /setActive/.test(miSrc), 'joystick opacity is configurable and input is gated by the playing state');
-check(/this\.joyBase\.active = v/.test(miSrc) && /joyTouchId/.test(miSrc) && /getID\(\)/.test(miSrc) && /input\.on\(Input\.EventType\.TOUCH_START/.test(miSrc), 'fixed stick shows only while playing (setActive toggles base), uses global input touch events and tracks one touch id so drag never leaks to other fingers');
+check(/!this\.active \|\| this\.held/.test(miSrc) && /joyTouchId/.test(miSrc) && /getID\(\)/.test(miSrc) && /input\.on\(Input\.EventType\.TOUCH_START/.test(miSrc), 'spawn gated by playing + not-already-held, uses global input touch events and tracks one touch id so drag never leaks to other fingers');
 check(/update\(dt: number\)/.test(miSrc) && /repeatPaused/.test(miSrc), 'joystick auto-repeat runs in update and pauses when a step is blocked (no toast spam)');
-check(!/SWIPE_MIN/.test(miSrc), 'swipe-to-move removed (fixed joystick + keys replace it)');
+check(!/SWIPE_MIN/.test(miSrc), 'swipe-to-move removed (dynamic joystick + keys replace it)');
 check(/onDir: \(d: Dir\) => boolean/.test(miSrc) && /private doMove\(dir: Dir, skills\?: TowerSkillDef\[\]\): boolean/.test(tm), 'doMove reports moved so the joystick can stop repeating on block');
 check(/private playing = false/.test(tm) && /private showTitle\(\)/.test(tm) && /private startGame\(fresh: boolean\)/.test(tm), 'title screen gates gameplay behind a playing flag (no abrupt cold start)');
 check(/this\.hasSave = !!raw/.test(tm) && /继续冒险/.test(tm) && /开始游戏/.test(tm), 'title offers continue when a save exists, fresh start otherwise');
@@ -489,10 +490,10 @@ check(/this\.mkPortrait\(box, c\.id/.test(tm), 'companion popup shows portraits 
 check(/floatText\(p: Pos/.test(mvSrc) && /burst\(p: Pos/.test(mvSrc) && /lunge\(dir: Dir/.test(mvSrc), 'MapView exposes cell-anchored float text, hit burst and hero lunge vfx');
 check(/private banner\(text: string, color: string\)/.test(tm) && /this\.map\.burst\(this\.save\.pos/.test(tm) && /this\.map\.floatText\(this\.save\.pos/.test(tm), 'combat triggers burst + damage float + skill-name banner so skill use is visible');
 check(/private playEvents\(events: TowerEvent\[\], use: TowerSkillDef\[\]\)/.test(tm) && /use\.map\(\(s\) => s\.name\)\.join/.test(tm), 'playEvents receives the used skills and banners their names');
-check(/左下角固定摇杆按住拖动连走/.test(tm), 'help copy describes the fixed bottom-left joystick control scheme');
+check(/按住左半屏浮现摇杆拖动连走/.test(tm), 'help copy describes the dynamic left-half spawn joystick control scheme');
 check(/private showMsg\(text: string\)/.test(tm) && /Tween\.stopAllByTarget\(this\.msgO\)/.test(tm), 'event feed floats on the map bottom row and fades out (no permanent text over the play area)');
 check(/mkButton\(bar, '≡', 40, 40, 604, 24/.test(tm) && /mkButton\(bar, '跳', 40, 40, 556, 24/.test(tm), 'menu and skip shrink to 40x40 icons in HUD row1 far right');
-check(/joystickOpacity: Math\.max\(0\.1, Math\.min\(1, num\(d\.joystickOpacity, 0\.6\)\)\)/.test(saveSrc), 'parseSave clamps joystickOpacity to 0.1..1 with 0.6 default');
+check(/joystickOpacity: Math\.max\(0\.1, Math\.min\(1, num\(d\.joystickOpacity, 0\.9\)\)\)/.test(saveSrc), 'parseSave clamps joystickOpacity to 0.1..1 with 0.9 default');
 check(/摇杆透明度/.test(tm) && /setJoyOpacity\(v\)/.test(tm), 'menu popup exposes joystick opacity presets');
 check(/返回主界面/.test(tm) && /this\.playing = false; this\.ui\.closeModal\(\); this\.showTitle\(\)/.test(tm), 'menu can return to the title screen (persist + playing=false + closeModal + showTitle)');
 check(/get modalActive/.test(uiSrc), 'UiKit exposes modalActive so moves are ignored while a popup is open');

@@ -623,7 +623,7 @@ describe('tower-save', () => {
     expect(TOWER_SAVE_VERSION).toBe(4);
     expect(save.heroName).toBe('super bear');
     expect(save.appearance).toEqual({ gender: 'male', fur: 'gold', hair: 'flat' });
-    expect(save.joystickOpacity).toBe(0.6);
+    expect(save.joystickOpacity).toBe(0.9);
   });
 
   it('roundtrips through JSON', () => {
@@ -667,9 +667,9 @@ describe('tower-save', () => {
   });
 
   it('clamps joystick opacity and defaults missing values', () => {
-    expect(parseSave('{"version":4}', DATA).joystickOpacity).toBe(0.6);
+    expect(parseSave('{"version":4}', DATA).joystickOpacity).toBe(0.9);
     expect(parseSave('{"version":4,"joystickOpacity":0}', DATA).joystickOpacity).toBe(0.1);
-    expect(parseSave('{"version":4,"joystickOpacity":"x"}', DATA).joystickOpacity).toBe(0.6);
+    expect(parseSave('{"version":4,"joystickOpacity":"x"}', DATA).joystickOpacity).toBe(0.9);
   });
 
   it('cloneSave is deep enough to mutate safely', () => {

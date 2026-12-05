@@ -382,7 +382,7 @@ export class TowerManager extends Component {
     this.companionKey = '';
     this.refresh();
     const f = floorOf(this.data, this.save.floor);
-    if (f && f.tutorial) this.showMsg('教学层：左下角摇杆按住拖动移动，撞怪弹出技能选择');
+    if (f && f.tutorial) this.showMsg('教学层：按住左半屏浮现摇杆拖动移动，撞怪弹出技能选择');
   }
 
   private persist(): void {
@@ -745,7 +745,7 @@ export class TowerManager extends Component {
     this.ui.detail((box) => {
       mkLabel(box, '操作说明', 22, T.goldHi, 0, 195, { w: 560, bold: true });
       const lines = [
-        '移动：左下角固定摇杆按住拖动连走 / 方向键 WASD',
+        '移动：按住左半屏浮现摇杆拖动连走 / 方向键 WASD',
         '撞怪弹出战斗预览，点选技能后进攻',
         '每主动走一步回 1 气力，被挡与滑行不回',
         '技能不常驻：战斗弹窗内点选叠加，结算耗气，命中有飘字与横幅',
