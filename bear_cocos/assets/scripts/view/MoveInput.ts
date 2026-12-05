@@ -7,48 +7,42 @@ import {
   Input,
   KeyCode,
   Node,
-  Tween,
   UIOpacity,
   UITransform,
   Vec2,
   Vec3,
   input,
-  tween,
 } from 'cc';
-import type { Dir, Pos } from '../../core/tower-types';
-import { MapView } from './MapView';
-import { T, clickedThisFrame, hex, mkNode, opacity } from './Ui';
+import type { Dir } from '../../core/tower-types';
+import { T, hex, mkNode, opacity } from './Ui';
 
 const { ccclass } = _decorator;
 
-const TAP_MAX = 16;
 const JOY_R = 56;
 const JOY_DEAD = 12;
 const JOY_INTERVAL = 0.18;
-const JOY_HALF_X = 640;
+const JOY_TOUCH_R = 96;
+const JOY_MARGIN = 130;
 
 @ccclass('MoveInput')
 export class MoveInput extends Component {
-  private map: MapView | null = null;
   private onDir: ((d: Dir) => boolean) | null = null;
-  private onTap: ((p: Pos) => void) | null = null;
-  private touchStart: Vec2 | null = null;
   private keyDir: Record<number, Dir> = {};
   private active = false;
 
   private joyBase: Node | null = null;
   private joyKnob: Node | null = null;
   private joyOpacity = 0.6;
-  private joyActive = false;
+  private joyCX = 0;
+  private joyCY = 0;
+  private joyTouchId = -1;
   private held = false;
   private curDir: Dir | null = null;
   private acc = 0;
   private repeatPaused = false;
 
-  init(map: MapView, onDir: (d: Dir) => boolean, onTap: (p: Pos) => void, joyParent: Node): void {
-    this.map = map;
+  init(onDir: (d: Dir) => boolean, joyParent: Node): void {
     this.onDir = onDir;
-    this.onTap = onTap;
     this.keyDir[KeyCode.ARROW_UP] = 'up';
     this.keyDir[KeyCode.ARROW_DOWN] = 'down';
     this.keyDir[KeyCode.ARROW_LEFT] = 'left';
@@ -58,7 +52,7 @@ export class MoveInput extends Component {
     this.keyDir[KeyCode.KEY_A] = 'left';
     this.keyDir[KeyCode.KEY_D] = 'right';
     input.on(Input.EventType.KEY_DOWN, this.onKey, this);
-    this.node.on(Node.EventType.TOUCH_START, this.onTouchStart, this);
+    input.on(Input.EventType.TOUCH_START, this.onTouchStart, this);
     input.on(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
     input.on(Input.EventType.TOUCH_END, this.onTouchEnd, this);
     input.on(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
@@ -67,7 +61,7 @@ export class MoveInput extends Component {
 
   onDestroy(): void {
     input.off(Input.EventType.KEY_DOWN, this.onKey, this);
-    this.node.off(Node.EventType.TOUCH_START, this.onTouchStart, this);
+    input.off(Input.EventType.TOUCH_START, this.onTouchStart, this);
     input.off(Input.EventType.TOUCH_MOVE, this.onTouchMove, this);
     input.off(Input.EventType.TOUCH_END, this.onTouchEnd, this);
     input.off(Input.EventType.TOUCH_CANCEL, this.onTouchCancel, this);
@@ -75,20 +69,31 @@ export class MoveInput extends Component {
 
   setActive(v: boolean): void {
     this.active = v;
-    this.touchStart = null;
-    if (!v && this.joyActive) this.hideJoy(true);
+    if (this.joyBase) {
+      this.joyBase.active = v;
+      if (v) {
+        const o = this.joyBase.getComponent(UIOpacity);
+        if (o) o.opacity = Math.round(this.joyOpacity * 255);
+      }
+    }
+    if (!v) this.releaseJoy();
   }
 
   setJoyOpacity(v: number): void {
     this.joyOpacity = Math.max(0.1, Math.min(1, v));
-    if (this.joyBase && this.joyActive) {
+    if (this.joyBase && this.active) {
       const o = this.joyBase.getComponent(UIOpacity);
       if (o) o.opacity = Math.round(this.joyOpacity * 255);
     }
   }
 
   private buildJoystick(parent: Node): void {
-    const base = mkNode('joystick', parent, 160, 160, 0, 0);
+    const ut = parent.getComponent(UITransform);
+    const w = ut ? ut.contentSize.width : 0;
+    const h = ut ? ut.contentSize.height : 0;
+    this.joyCX = -w / 2 + JOY_MARGIN;
+    this.joyCY = -h / 2 + JOY_MARGIN;
+    const base = mkNode('joystick', parent, JOY_TOUCH_R * 2, JOY_TOUCH_R * 2, this.joyCX, this.joyCY);
     const g = base.addComponent(Graphics);
     g.lineWidth = 3;
     g.fillColor = hex(T.bgCard);
@@ -104,7 +109,8 @@ export class MoveInput extends Component {
     kg.circle(0, 0, 26);
     kg.fill();
     kg.stroke();
-    base.active = false;
+    opacity(base, Math.round(this.joyOpacity * 255));
+    base.active = this.active;
     this.joyBase = base;
     this.joyKnob = knob;
   }
@@ -123,79 +129,44 @@ export class MoveInput extends Component {
   }
 
   private onTouchStart(e: EventTouch): void {
-    if (!this.active) return;
-    const p = e.getUILocation();
-    if (p.x < JOY_HALF_X) {
-      const local = this.localOf(e);
-      if (!local || !this.joyBase) return;
-      this.touchStart = null;
-      this.joyActive = true;
-      this.held = true;
-      this.curDir = null;
-      this.acc = 0;
-      this.repeatPaused = false;
-      this.joyBase.setPosition(local.x, local.y, 0);
-      this.joyBase.active = true;
-      if (this.joyKnob) this.joyKnob.setPosition(0, 0, 0);
-      const o = opacity(this.joyBase, 0);
-      Tween.stopAllByTarget(o);
-      o.opacity = Math.round(this.joyOpacity * 255);
-    } else {
-      this.touchStart = new Vec2(p.x, p.y);
-    }
+    if (!this.active || this.held) return;
+    const local = this.localOf(e);
+    if (!local) return;
+    const dx = local.x - this.joyCX;
+    const dy = local.y - this.joyCY;
+    if (Math.sqrt(dx * dx + dy * dy) > JOY_TOUCH_R) return;
+    this.joyTouchId = e.getID();
+    this.held = true;
+    this.curDir = null;
+    this.acc = 0;
+    this.repeatPaused = false;
+    this.applyJoy(new Vec2(dx, dy));
   }
 
   private onTouchMove(e: EventTouch): void {
-    if (!this.joyActive || !this.held || !this.joyBase) return;
+    if (!this.held || e.getID() !== this.joyTouchId) return;
     const local = this.localOf(e);
     if (!local) return;
-    const bp = this.joyBase.position;
-    this.applyJoy(new Vec2(local.x - bp.x, local.y - bp.y));
+    this.applyJoy(new Vec2(local.x - this.joyCX, local.y - this.joyCY));
   }
 
   private onTouchEnd(e: EventTouch): void {
-    if (this.joyActive) {
-      this.hideJoy(false);
-      return;
-    }
-    const s = this.touchStart;
-    this.touchStart = null;
-    if (!this.active || !s || !this.map || !this.onTap) return;
-    if (clickedThisFrame()) return;
-    const end = e.getUILocation();
-    if (Math.abs(end.x - s.x) > TAP_MAX || Math.abs(end.y - s.y) > TAP_MAX) return;
-    const ut = this.node.getComponent(UITransform);
-    if (!ut) return;
-    const local = ut.convertToNodeSpaceAR(new Vec3(s.x, s.y, 0));
-    const cell = this.map.cellAt(local.x, local.y);
-    if (cell) this.onTap(cell);
+    if (e.getID() !== this.joyTouchId) return;
+    this.releaseJoy();
   }
 
-  private onTouchCancel(): void {
-    this.touchStart = null;
-    if (this.joyActive) this.hideJoy(true);
+  private onTouchCancel(e: EventTouch): void {
+    if (e.getID() !== this.joyTouchId) return;
+    this.releaseJoy();
   }
 
-  private hideJoy(immediate: boolean): void {
-    this.joyActive = false;
+  private releaseJoy(): void {
     this.held = false;
+    this.joyTouchId = -1;
     this.curDir = null;
     this.acc = 0;
     this.repeatPaused = false;
     if (this.joyKnob) this.joyKnob.setPosition(0, 0, 0);
-    if (!this.joyBase) return;
-    const o = this.joyBase.getComponent(UIOpacity);
-    if (immediate || !o) {
-      this.joyBase.active = false;
-      return;
-    }
-    Tween.stopAllByTarget(o);
-    tween(o)
-      .to(0.18, { opacity: 0 })
-      .call(() => {
-        if (this.joyBase) this.joyBase.active = false;
-      })
-      .start();
   }
 
   private applyJoy(v: Vec2): void {

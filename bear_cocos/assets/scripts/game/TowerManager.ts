@@ -46,7 +46,6 @@ import type {
   EquipSlot,
   FloorDef,
   HeroDef,
-  Pos,
   TileType,
   TowerEvent,
   TowerGameData,
@@ -185,7 +184,7 @@ export class TowerManager extends Component {
     this.cardLb = mkLabel(bar, '', 12, T.textDim, 330, -24, { w: 160 });
     this.companionRow = mkNode('companions', bar, 140, 40, 570, -24);
 
-    this.moveInput.init(this.map, (d) => this.doMove(d), (p) => this.doTap(p), mv);
+    this.moveInput.init((d) => this.doMove(d), mv);
 
     this.msgLb = mkLabel(root, '', 13, T.textHi, 0, -336, { w: 1000, wrap: true, align: LEFT, outline: 2 });
     this.msgO = opacity(this.msgLb.node, 0);
@@ -383,7 +382,7 @@ export class TowerManager extends Component {
     this.companionKey = '';
     this.refresh();
     const f = floorOf(this.data, this.save.floor);
-    if (f && f.tutorial) this.showMsg('教学层：左半屏按住移动，撞怪弹出技能选择');
+    if (f && f.tutorial) this.showMsg('教学层：左下角摇杆按住拖动移动，撞怪弹出技能选择');
   }
 
   private persist(): void {
@@ -491,30 +490,6 @@ export class TowerManager extends Component {
       this.ui.modal('你被抬走了', 'HP 归零，本档重来：回到 F11 教学层出生点。', '重开本档', () => this.resetSave());
     }
     return true;
-  }
-
-  private doTap(p: Pos): void {
-    if (!this.ready || !this.playing) return;
-    const floor = floorOf(this.data, this.save.floor);
-    if (!floor) return;
-    const st = stateOf(this.save, floor.id);
-    const ent = entityAt(floor, st, this.save, p.x, p.y);
-    const dx = p.x - this.save.pos.x;
-    const dy = p.y - this.save.pos.y;
-    const adjacent = Math.abs(dx) + Math.abs(dy) === 1;
-    if (ent && ent.enemy) {
-      this.showCombatPreview(ent.enemy, adjacent ? this.dirOf(dx, dy) : null);
-      return;
-    }
-    if (!adjacent) {
-      this.ui.toast('只能走相邻一格，远处用摇杆或方向键');
-      return;
-    }
-    this.doMove(this.dirOf(dx, dy));
-  }
-
-  private dirOf(dx: number, dy: number): Dir {
-    return dx === 1 ? 'right' : dx === -1 ? 'left' : dy === 1 ? 'down' : 'up';
   }
 
   private showCombatPreview(enemy: EnemyInst, dir: Dir | null): void {
@@ -770,8 +745,8 @@ export class TowerManager extends Component {
     this.ui.detail((box) => {
       mkLabel(box, '操作说明', 22, T.goldHi, 0, 195, { w: 560, bold: true });
       const lines = [
-        '移动：左半屏按住浮现摇杆连走 / 右半屏点相邻格 / 方向键 WASD',
-        '撞怪弹出战斗预览，点选技能后进攻；点怪也可预览',
+        '移动：左下角固定摇杆按住拖动连走 / 方向键 WASD',
+        '撞怪弹出战斗预览，点选技能后进攻',
         '每主动走一步回 1 气力，被挡与滑行不回',
         '技能不常驻：战斗弹窗内点选叠加，结算耗气，命中有飘字与横幅',
         '战争迷雾：走过的区域永久点亮，视野随等级与川宝扩大',

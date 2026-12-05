@@ -19,6 +19,7 @@ declare module 'cc' {
     propagationStopped: boolean;
     preventSwallow(): void;
     getUILocation(): Vec2;
+    getID(): number;
   }
 
   export enum KeyCode {

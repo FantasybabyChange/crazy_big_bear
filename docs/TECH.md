@@ -364,7 +364,7 @@ TowerSaveData {
   companions:CompanionId[],          // 已收集，开局 ['chaos']，第一章集齐 4
   heroName:string, appearance:Appearance, names:Record<string,string>, storySeen:string[],
   floors:Record<string,FloorState>, muted:boolean, musicOn:boolean, sfxOn:boolean,
-  joystickOpacity:number   // 布局 F 轮新增：动态摇杆透明度，默认 0.6，parseSave 夹 0.1~1；不升版本号（缺字段回退默认）
+  joystickOpacity:number   // 布局 F 轮新增、固定摇杆轮沿用：摇杆透明度，默认 0.6，parseSave 夹 0.1~1；不升版本号（缺字段回退默认）
 }
 HeroDef { id, name, base{hpMax,atk,def,qiMax}, growth{hpMax,atk,atkEvery,def,defEvery,qiMax,qiEvery}, levelCap, expBase, expStep, skill, appearance }
 TowerGameData { hero:HeroDef, companions:Record<id,CompanionDef>, equips:Record<id,EquipDef>, floors:Record<id,FloorDef>, skills:TowerSkillDef[] }
@@ -397,7 +397,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 ### 10.3 渲染（tileset 精灵，TiledMap 不可用）
 
-- **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3.5 → 56px（F6 起；整数倍要求放宽，设备 SHOW_ALL 缩放本就非整数）。**视口固定 22×11 格 = 1232×616**（布局 F6 轮起；F2 轮 26×13 = 1248×624，F 轮 26×14 = 1248×672，UX 轮 22×15 = 1056×720，第二轮 26×15 = 1248×720），顶部另留 **96px 双行黑边**放全部 HUD（摇杆动态浮现，见 §10.5），地图本体可大于视口（F10 已 31×23 = 713 格），靠摄像机跟随 + 视口剔除呈现。
+- **`engine.json` 已裁剪 `tiled-map` 模块**（check-cocos.mjs 强制校验 false）→ Cocos TiledMap 不可用。网格地图用 **tileset PNG 精灵**：每图素 16×16 源，scale 3.5 → 56px（F6 起；整数倍要求放宽，设备 SHOW_ALL 缩放本就非整数）。**视口固定 22×11 格 = 1232×616**（布局 F6 轮起；F2 轮 26×13 = 1248×624，F 轮 26×14 = 1248×672，UX 轮 22×15 = 1056×720，第二轮 26×15 = 1248×720），顶部另留 **96px 双行黑边**放全部 HUD（固定摇杆常驻左下，见 §10.4），地图本体可大于视口（F10 已 31×23 = 713 格），靠摄像机跟随 + 视口剔除呈现。
 - 新工具 `tools/export-tiles.mjs`（`npm run tiles:cocos`）复用 `tools/png-meta.mjs` 的纯 Node PNG 编码器（crc32/chunk/encodePNG）+ image meta 生成（保留既有 uuid）生成图素，输出 `assets/resources/tiles/`，meta 同精灵规格（nearest + trimType none + packable false）。字符画真源 `tools/art/tiles.mjs`（29 图素 + TILE_LEGEND），主角分层真源 `tools/art/hero.mjs`（18 层，`npm run hero:cocos`）。
 - 渲染为 Sprite 节点铺网格容器，**脏标记增量更新**（只重绘变化的格，避免每帧全量）。角色（熊/怪/Boss）用现有精灵管线，16×16 scale 3 与图素对齐。
 - **已落地 `view/MapView.ts`（第二轮重写，UX 轮加 fx 层，布局 F 轮改视口）**：`CELL=56`、`VIEW_W=22`、`VIEW_H=11`（F6 轮放大；F2 轮 48/26/13）；新增 **`world` 容器**，`tiles`/`entities`/`hero`/`fx` 四层改为其子节点（**fx 在 hero 之后 → 特效渲染最上层且随摄像机移动**）。`render(floor,st,save,data)` 先 `updateCamera(save.pos)`，再逐格算 **`vis = isExplored(st,x,y) && inView(x,y)`**，`key = vis ? 'tile:'+tileFile(...) : 'hidden'`，非 vis 一律 `node.active=false`（**战争迷雾与视口外格视觉相同，共用一个 key**）。`buildCells(w,h)` 仅楼层尺寸变化时重建，格子建在 world 局部坐标 `(x*CELL, -y*CELL)`（左上原点、y 向下为负）且初始 `active=false`；`this.node` 的 contentSize 设为**视口** 1232×616 而非全图。
@@ -411,21 +411,19 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 - 加载路径 `tiles/${name}/spriteFrame` 子资产（同精灵坑）；Sprite 先 sizeMode=CUSTOM 再赋 spriteFrame。
 - **主角形象分层合成**：主角节点下叠 3 个 Sprite 子节点（身体层 fur baked / 发型层透明 overlay / 性别细节层），按 `appearance{gender,fur,hair}` 选对应 spriteFrame；换装只换子节点 spriteFrame，不重建节点。身体 8 + 发型 8 + 性别 2 = 18 张 PNG（`assets/resources/sprites/hero/`），同精灵 meta 规格。**不用 Sprite.color 调色**（multiply tint 不能黑变白），毛色 baked 进身体 PNG。
 
-### 10.4 输入（布局 F 轮重写：`view/MoveInput.ts`，动态摇杆 + 点按 + 键盘）
+### 10.4 输入（固定摇杆轮重写：`view/MoveInput.ts`，左下常驻摇杆 + 键盘，去点按）
 
-`init(map, onDir: (d: Dir) => boolean, onTap, joyParent: Node)` 注册三路输入，`onDestroy` 全部 off（含全局 input 3 个触摸事件）：
-- **动态摇杆（布局 F 轮新增，不框死位置）**：`buildJoystick(joyParent)` 建 base（Graphics 圆 r70，fill `T.bgCard`/stroke `T.gold`）+ knob 子节点（Graphics 圆 r26，fill `T.woodBtn`/stroke `T.goldHi`），**初始 `base.active=false`**。`onTouchStart` 用 `e.getUILocation()`（设计坐标 0..1280）判 **`p.x < JOY_HALF_X(640)` → 左半屏**：把 base 移到指尖的 map 局部坐标、`active=true`、`Tween.stopAllByTarget(o)` 后按 `joyOpacity` 设 UIOpacity；**右半屏**记 `touchStart` 走点按。
-- **全局触摸监听**：摇杆浮现后手指会拖出 mapView 节点边界（1232×616），节点级 MOVE/END 收不到 → `this.node.on(TOUCH_START)` + **`input.on(Input.EventType.TOUCH_MOVE/TOUCH_END/TOUCH_CANCEL)`** 混合；MOVE 用 `local - joyBase.position` 得向量喂 `applyJoy`。
+`init(onDir: (d: Dir) => boolean, joyParent: Node)` 注册全局 `input.on` 五事件（KEY_DOWN + TOUCH_START/MOVE/END/CANCEL），`onDestroy` 全部 off。**不再用 node 级 TOUCH_START，不再收 map/onTap 参数**（固定摇杆轮，见 §10.22）：
+- **固定摇杆（常驻左下，不随指尖浮现）**：`buildJoystick(joyParent)` 由 parent UITransform contentSize 算固定中心 `joyCX=-w/2+JOY_MARGIN(130)` / `joyCY=-h/2+JOY_MARGIN`（mapView 1232×616 → **(-486,-178)**）；base = `mkNode` 尺寸 `JOY_TOUCH_R*2=192×192` 固定在 (joyCX,joyCY)，Graphics 圆 r70（fill `T.bgCard`/stroke `T.gold`）+ knob 子节点 56×56 圆 r26（fill `T.woodBtn`/stroke `T.goldHi`）；`opacity(base, joyOpacity*255)`；`base.active=this.active`（仅 playing 显示）。base 是 mv 末子节点 → 渲染在地图之上。
+- **全局 input 四触摸事件 + 单触摸 ID 跟踪（根因修复）**：旧版 node 级 TOUCH_START + 全局 MOVE/END 混合，拖拽时手指拖出 mapView 边界/传播被吞 → 用户报「拖不住、单击就跳位」。新版**全部走全局 `input.on`**：`onTouchStart` 用 `localOf(e)`（`getUILocation` → `convertToNodeSpaceAR`）算到固定中心距离，`> JOY_TOUCH_R(96)` 不命中直接 return（点地图其它位置不再触发移动）；命中才记 `joyTouchId=e.getID()`、`held=true`、清 curDir/acc/repeatPaused → 立即 `applyJoy`。`onTouchMove` 仅 `held && e.getID()===joyTouchId` 才喂 `applyJoy(local-固定中心)`；`onTouchEnd/Cancel` ID 匹配才 `releaseJoy`。**显式命中检测 + ID 跟踪彻底绕开节点传播与吞触摸**。
 - **`applyJoy(v)`**：`dist ≤ JOY_DEAD(12)` → knob 归零 + `curDir=null`，否则 knob 夹到 `JOY_R(56)`、取主轴方向，**换向时立即 `onDir` 一次**并重置 acc/repeatPaused。
 - **摇杆自动连走 `update(dt)`**：`held && curDir && !repeatPaused` 时累加 acc，`while (acc >= JOY_INTERVAL(0.18))` 发 `onDir`；**`onDir` 返回 `moved:boolean`，被挡（`!moved`）即 `repeatPaused=true; break`**（否则每 0.18s 弹一次 toast 刷屏），换向或松手清除。
-- **松手淡出 `hideJoy(immediate)`**：清 held/curDir/acc/repeatPaused + knob 归零；`tween(o).to(0.18,{opacity:0}).call(()=>base.active=false)`。**透明度 `setJoyOpacity(v)` 夹 0.1..1**，可见时实时改 UIOpacity；`setActive(v)` 门控 playing 并立即藏摇杆。
-- **地图点按（右半屏保留，滑动已删）**：位移 `≤ TAP_MAX(16)`px 判为点格（`UITransform.convertToNodeSpaceAR` → `map.cellAt` → `onTap`）；**`SWIPE_MIN` 与滑动分支已移除**。
+- **松手 `releaseJoy()`**：清 held/joyTouchId/curDir/acc/repeatPaused + knob 归零。**无淡出 tween**（固定摇杆常驻，松手只复位 knob 不藏 base）。**透明度 `setJoyOpacity(v)` 夹 0.1..1**，active 时实时改 UIOpacity；`setActive(v)` 门控 playing：`joyBase.active=v`，v 时设 opacity，!v 时 `releaseJoy()`。
 - **桌面方向键 / WASD**：全局 `input.on(Input.EventType.KEY_DOWN)`，用 `EventKeyboard.keyCode` 比对 `KeyCode.ARROW_*` 与 `KeyCode.KEY_A/D/S/W`（3.8.8 字母键枚举名是 `KEY_x` 不是 `x`，已查引擎源码核实）。
-- **点格规则**：点怪 → **`showCombatPreview` 弹窗，不限距离**；点非怪才判相邻一格（曼哈顿距离 1）；点相邻地板 → 转成 Dir 走 `doMove`。**撞怪（移动进入）也弹 `showCombatPreview` 而非直接裸装结算**（`doMove(dir, skills?)` 中 `skills===undefined` 表示玩家移动需拦截，数组表示已确认战斗）。
-- **同帧点击守卫（第二轮新增，保留）**：`MoveInput.onTouchEnd` 开头 **`if (clickedThisFrame()) return;`**（从 `./Ui` 导入）。Ui 的 `onBtn` 在 CLICK 时记 `clickFrame = director.getTotalFrames()`，按钮先派发 → 同帧守卫生效，防顶黑边图标/播报与地图 tap 双击穿。
-- **技能不常驻（布局 F 轮）**：无 `skillRow`/`selected` 字段。技能横排点选叠加在 `showCombatPreview` 弹窗内（108×40，默认预选 `bestSkillCombo`），「进攻」先 `close()` 再 `doMove(dir, chosen)`。**无角色切换**（移动的是主角，同伴被动常驻）。
+- **点按移动已删（固定摇杆轮）**：`doTap`/`dirOf`（TowerManager）与 `onTap`/`cellAt`/`clickedThisFrame`/`TAP_MAX`/`JOY_HALF_X`（MoveInput）全部移除；`Pos` import 从 TowerManager 删（仅 doTap 用）。撞怪仍由 `doMove` 进入时弹 `showCombatPreview`（`doMove(dir, skills?)` 中 `skills===undefined` 表示玩家移动需拦截，数组表示已确认战斗），**不再支持点怪预览/点相邻格走**。`Ui.clickedThisFrame()` 仍导出但无消费者（保留无害）。
+- **技能不常驻**：无 `skillRow`/`selected` 字段。技能横排点选叠加在 `showCombatPreview` 弹窗内（108×40，默认预选 `bestSkillCombo`），「进攻」先 `close()` 再 `doMove(dir, chosen)`。**无角色切换**（移动的是主角，同伴被动常驻）。
 - **弹窗门控移动**：`doMove` 开头 `if (this.ui.modalActive || this.ui.dialogueActive) return false;`（`UiKit.modalActive` 由 `mask()`/`closeModal()` 维护），防摇杆按住时弹窗每 0.18s 反复重建。
-- **坑**：`Component` 基类有 `start?()` 生命周期，子类私有字段命名 `start` 会触发 TS2416/TS2740/TS2345 → 触摸起点字段改名 `touchStart`。新增 Component 子类避免用 `start`/`update`/`name`/`node`/`enabled` 作字段名（`update(dt)` 作方法允许）。
+- **坑**：`Component` 基类有 `start?()` 生命周期，子类私有字段命名 `start` 会触发 TS2416/TS2740/TS2345。新增 Component 子类避免用 `start`/`update`/`name`/`node`/`enabled` 作字段名（`update(dt)` 作方法允许）。**`EventTouch.getID()` 原 cc.d.ts 桩缺失 → 本轮已补**（`tools/cocos-check/cc.d.ts`，新 cc API 必须同步补桩否则 check:cocos 第二段 tsc FAIL）。
 
 ### 10.5 布局（1280×720，中心原点；布局 F2 轮起顶黑边 96px 双行；F6 轮起地图 22×11 CELL 56）
 
@@ -450,7 +448,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 | └ companionRow | **140×40** | **(570,-24)** | 已收集同伴 **30px 头像间距 6** 居中（F3 收进右列）；**空时不显示** |
 | msgLb | w1000 | **(0,-336) root 层** | 13px textHi wrap 左对齐 **outline 2 无底**，事件末 **3 行**，`showMsg` 2s 后 0.4s 淡出 |
 | banner | — | (0,210) root 层 | 26px bold outline3 横幅（技能名/升级/营救/进层），tween 淡入淡出 |
-| 动态摇杆 | base r70 / knob r26 | 指尖浮现（map 子节点） | 左半屏按下出现、松手 0.18s 淡出，见 §10.4 |
+| 固定摇杆 | base r70 / knob r26（命中区 192×192） | 左下常驻 (joyCX,joyCY)=(-486,-178)（map 末子节点） | 仅 playing 显示，按住拖拽连走、松手复位 knob 不淡出，见 §10.4 |
 
 **HP/气力条实现 `mkBar(parent,w,h,x,y,fill)`**：底 `mkRect(w,h,x,y,T.ink)`；填充 `mkRect(w,h,x-w/2,y,fill)` 后设 `UITransform.anchorX=0`；`set(r)` 调 `setContentSize(clamp01(r)*w, h)` → 从左向右增长。**无需 Graphics**。
 
@@ -466,7 +464,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 | showEquip | — | 3 槽（weapon/armor/trinket）+ 加成汇总 |
 | showInventory | — | 奶茶/大餐**手动使用按钮** + 补给/门禁卡展示 |
 | showCompanions | — | **每行 44px 头像** + 被动 `PASSIVE_TEXT` + 主动技能 |
-| showHelp | — | **9 行**说明（移动「左半屏按住浮现摇杆连走/右半屏点相邻格/方向键 WASD」、技能不常驻撞怪弹窗点选、菜单 ≡ 内调摇杆透明度 + 迷雾规则 + F11 教学层全图点亮/收获不带入 F10/可跳过 + Boss 门教学层除外） |
+| showHelp | — | **9 行**说明（移动「左下角固定摇杆按住拖动连走 / 方向键 WASD」、技能不常驻撞怪弹窗点选、菜单 ≡ 内调摇杆透明度 + 迷雾规则 + F11 教学层全图点亮/收获不带入 F10/可跳过 + Boss 门教学层除外） |
 | showCombatPreview | 460 | 怪属性 / 裸装结果 / **技能横排 108×40 点选叠加（默认预选 bestSkillCombo）+ 实时损失/可胜** / 当前气力 / 进攻（仅相邻，先 close 再 doMove）/ 返回 |
 
 色值全复用 STYLE token，**无新色**。
@@ -808,4 +806,33 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **有意偏离**：① 放弃 §10.20「守卫 + 布尔回滚」改物理删除（用户指令；守卫修复后用户仍报重叠，且本机无新构建无法证伪守卫方案，物理删除根除隐患）；② **TowerManager 的 enabled 守卫保留为防御性**（未来任何禁用组件仍须自守卫，红线 8 不变）；③ 旧 core/data/preview 保留（方案 A 边界，冻结蓝本 + 32 测试仍依赖）；④ §10.20 历史段不改写，由本节更正「保留禁用」决策已被物理删除取代。
 
 **下一轮**：① 用户那份克隆 `git pull` 最新 commit → GUI 重填真实 AppID → 重新构建 → 打开**新目录 `build/wechatgame`**（非 wechatgame-001）→ `audit:build` → DevTools/真机重测重叠与摇杆；② **摇杆拖不住**若删旧入口后仍坏，按 `MoveInput.ts` 独立排查（`active` 由 setActive 控制、`clickedThisFrame` 抑制 tap、joyActive/held/joyBase 状态机、全局 TOUCH_MOVE 与 node 级 TOUCH_START 分工）；③ P2 TowerManager 拆分（827 行）。
+
+### 10.22 固定摇杆轮（2026-12-05，用户摇杆反馈驱动，已落地）
+
+**触发**：§10.21 物理删除旧入口后，用户报摇杆两点问题——「1.摇杆不能拖拽,单机就会切换位置, 2.摇杆可以固定出生位置 长按才能移动位置.」。
+
+**question 锁定两决策**：① 摇杆交互 = **「固定左下 + 按住拖拽连续走」**（标准虚拟摇杆，常驻左下角，不再随指尖浮现；否掉「长按阈值后才走」与「长按可重新定位」）；② 点按移动 = **「去掉，只用摇杆 + 方向键」**（移除 doTap 点相邻格走一步）。
+
+**旧动态摇杆根因（未唯一确诊）**：旧 `MoveInput.ts`（232 行）用 `this.node.on(TOUCH_START)`（node 级）+ 全局 `input.on(TOUCH_MOVE/END/CANCEL)` 混合，左半屏（`p.x < JOY_HALF_X=640`）把 joyBase 移到指尖 local 并 active。静态阅读未能唯一定位「拖不住」运行时根因（疑 node 级 TOUCH_START 传播/joyBase active 时序/吞触摸，或 doMove 返回 false 致 repeatPaused 让用户感知不连走）。**因用户本就要改设计，改为最稳健方案绕开**：全局 input 四事件（含 TOUCH_START）+ 显式命中检测 + 触摸 ID 跟踪，彻底绕开节点传播与吞触摸。
+
+**新方案落地（`view/MoveInput.ts` 整文件重写，203 行）**：
+- 常量 `JOY_R=56 / JOY_DEAD=12 / JOY_INTERVAL=0.18 / JOY_TOUCH_R=96 / JOY_MARGIN=130`；**删 TAP_MAX / JOY_HALF_X**。
+- 字段删 `map/onTap/touchStart/joyActive`，新增 `joyCX/joyCY/joyTouchId`；保留 `active/joyBase/joyKnob/joyOpacity/held/curDir/acc/repeatPaused`。
+- `init(onDir, joyParent)`（删 map/onTap 参数）注册全局 `input.on` KEY_DOWN + TOUCH_START/MOVE/END/CANCEL，onDestroy 全 off。
+- `buildJoystick(parent)` 由 parent contentSize 算固定中心 `joyCX=-w/2+130 / joyCY=-h/2+130`（1232×616 → **-486,-178**）；base 192×192 固定，Graphics 圆 r70 + knob 56×56 圆 r26；`base.active=this.active`（mv 末子节点 → 地图之上）。
+- `onTouchStart`：`!active||held` return → localOf → 距固定中心 `>96` return → 记 `joyTouchId=e.getID()`、held=true、清状态 → 立即 applyJoy。`onTouchMove`：`!held||getID()!==joyTouchId` return → applyJoy(local-固定中心)。`onTouchEnd/Cancel`：ID 匹配才 releaseJoy（无淡出 tween）。
+- `applyJoy`/`update(dt)` 逻辑与旧版一致（死区归零、夹半径、主轴方向、换向立即 onDir；update 每 0.18s 重复，`!moved`→repeatPaused break）。
+- import 清理：删 `Tween/tween/MapView/Pos/clickedThisFrame`。
+
+**TowerManager 改动（802 行）**：`:187` init 改 `this.moveInput.init((d) => this.doMove(d), mv)`；**删 doTap + dirOf**（原 496-518）；删 `Pos` import；教学文案 `:385` 改「教学层：左下角摇杆按住拖动移动，撞怪弹出技能选择」；showHelp 前两行改「移动：左下角固定摇杆按住拖动连走 / 方向键 WASD」「撞怪弹出战斗预览，点选技能后进攻」（去「点怪也可预览」）。
+
+**gate 第 9 组 7 处改写（只增不减）**：`:417` → `!/onTap|cellAt|clickedThisFrame|TAP_MAX|JOY_HALF_X/.test(miSrc) && !/private doTap/.test(tm)`「tap-to-move removed」；`:414` message「tap-enemy」→「bump-enemy」；`:460` 组标题 dynamic→**fixed joystick**；`:479` → `joyCX && joyCY && JOY_MARGIN && !JOY_HALF_X`「固定左下中心」；`:481` → `this.joyBase.active = v && joyTouchId && getID() && input.on(Input.EventType.TOUCH_START`「只在 playing 显示 + 全局 input + 单触摸 ID」；`:483` message →「fixed joystick + keys replace it」；`:492` → `/左下角固定摇杆按住拖动连走/` help copy。保留 :478 buildJoystick+TOUCH_MOVE+JOY_INTERVAL、:480 setJoyOpacity+setActive、:482 update+repeatPaused、:484 onDir/doMove boolean、:495 parseSave 夹取、:496 透明度预设。
+
+**cc.d.ts 补桩**：`EventTouch.getID(): number`（原缺失，新 cc API 必须补桩否则 check:cocos 第二段 tsc FAIL）。
+
+**验证门全绿**：`npm test` **128 passed** / `npm run typecheck` 干净 / `npm run check:cocos` **ALL CHECKS PASSED**（11 组，含桩 typecheck 无 TS 错误）/ `npm run build` **60.8kb 未变**。未动 root core/data → **无需 sync:cocos**；无新建组件文件 → 无需 assets:cocos；新 cc API 仅 getID（已补桩）；preview 冻结未动。
+
+**有意偏离**：① 旧动态摇杆根因未唯一确诊即改设计（用户本就要固定摇杆，新方案绕开而非修补旧传播链）；② 去点按后撞怪预览只保留「移动进入」路径，点怪预览能力移除（用户决策「只用摇杆+方向键」）；③ `Ui.clickedThisFrame()` 保留导出无消费者（无害，不删弱）；④ §10.4 历史「布局 F 轮重写」措辞由本节更正为固定摇杆轮，§10.8/§10.10+ 历史段不改写。
+
+**下一轮**：① 用户那份克隆 `git pull` 最新 commit → GUI 重填真实 AppID → 重新构建 → 打开**新目录 `build/wechatgame`** → `audit:build` → DevTools/真机验：重叠是否消失 + **固定摇杆能否按住拖拽连走** + 左下位置/透明度手感；② 固定摇杆真机手感微调（JOY_MARGIN 130 / JOY_TOUCH_R 96 / JOY_R 56 / JOY_DEAD 12 / JOY_INTERVAL 0.18 / 透明度 0.6 均初值）；③ P2 TowerManager 拆分（802 行）。
 
