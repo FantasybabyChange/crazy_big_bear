@@ -17,6 +17,7 @@
     "tiles:cocos": "node tools/export-tiles.mjs",
     "hero:cocos": "node tools/export-hero.mjs",
     "bg:cocos": "node tools/export-title-bg.mjs",
+    "bg:hd": "node tools/export-title-hd.mjs",
     "bg:import": "node tools/import-title-bg.mjs",
     "audio:cocos": "node tools/export-audio.mjs"
   },

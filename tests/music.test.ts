@@ -70,4 +70,16 @@ describe('music', () => {
   it('unknown biome falls back to forest', () => {
     expect(getLoop('nope', false).id).toBe('forest');
   });
+
+  it('title loop is dark: low minor register, slow, sparse, no drums', () => {
+    const s = LOOPS.title;
+    expect(s.bpm).toBeLessThanOrEqual(72);
+    expect(s.root).toBeLessThanOrEqual(57);
+    expect(s.lead).toBe('sine');
+    expect(s.drums).toBe('none');
+    expect(s.pad).not.toBe('none');
+    expect(s.long).toBe(true);
+    const notes = getLoop('title', false).melody.filter((n) => n > 0);
+    expect(notes.reduce((a, b) => Math.max(a, b), 0)).toBeLessThanOrEqual(69);
+  });
 });

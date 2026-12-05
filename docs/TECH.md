@@ -1,4 +1,4 @@
-# 疯狂大熊 技术栈与代码实现
+# 快跑啊大熊-血汗工厂 技术栈与代码实现
 
 状态：H5 预览三期已完成（冻结）；Cocos 代码移植已完成，放置版体验版已发布；**玩法第五轮转向网格探索（血汗工厂主题）、第六轮细化为主角+四同伴+形象自定义；血汗工厂阶段 1（core 规则 + 61 单测 + F10 求解器）已落地，见 §10.10；§3-4 描述的放置实现待阶段 2 视图迁移时替换**　更新：2026-12-03　适用：当前 main 分支代码
 
@@ -456,7 +456,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 
 **同伴头像 `mkPortrait(parent,owner,size,x,y)`**：Sprite sizeMode 先 CUSTOM；`owner==='hero'` → `frames['hero:body-'+appearance.fur]`，否则 `frames['ent:'+companions[owner].species]`；缺帧回退 `whiteFrame()` + `T.bgCardHi`。用于 companionRow(30)、showCompanions(44)。**零新美术**（species 精灵已加载）。
 
-**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**F8 目标高清 key art**，`bg:import` 导入 linear；现 160×90 像素占位 ×8 铺满，见 §10.17/§10.18；缺帧回退 whiteFrame+`T.bgDeep`）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；「疯狂大熊」54 bold goldHi outline3 @210、副标题 20 textDim @160、主角 3 层预览 128px @60；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
+**标题界面 `showTitle`**：全屏背景 Sprite `bg:title`（**现 = 用户 AI 最终 key art `title-bg.jpg` linear 217KB**，`bg:import` 导入，见 §10.27；程序化 bg:hd / 160×90 像素 bg:cocos 仅回退；缺帧回退 whiteFrame+`T.bgDeep`）+ swallow 触摸（TOUCH_START/END `propagationStopped=true`）；**「快跑啊大熊」54 bold goldHi outline3 @210、副标题「血汗工厂」20 textDim @160**（改名轮 §10.28）；**居中像素主角预览已删除**；**零新美术紧迫特效**（14 火星上升 + red 警报脉冲 + 标题呼吸，repeatForever，`titleFx`+`stopTitleFx()` 清理，§10.28）；按钮 280 宽从 y=-60 起：有存档→「继续冒险」(primary,→startGame(false))+「重新开始」(→modal 确认→startGame(true))，无存档→「开始游戏」(→startGame(true))；再「玩法说明」(→showHelp)+「声音 开/关」(→toggleMute+showTitle)。末尾把 ui 三个 root `setSiblingIndex` 提到标题之上（说明弹窗可见）。`playing=false` 门控 doMove/doTap/doSkipTutorial（键盘是全局 input，吞触摸挡不住）。`startGame(fresh)` 才 exploreCurrent/persist/playing=true/销毁标题/refresh。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**，标题覆盖地图之上无需销毁地图。
 
 **装备/背包/同伴/操作说明/形象/重开全走弹窗**，复用 `UiKit.detail(build, h)`：
 
@@ -876,4 +876,75 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **有意偏离**：① 胶囊安全区用**静态预留 440** 而非动态读 wx 矩形（简单稳定、无平台耦合；代价是极宽胶囊机型仍可能略碰，440 已按小屏估算留余量）；② 摇杆默认透明度保持 0.9（空心描边本身已很透，无需再降）；③ 右簇左移后 row1 中段（-470..140）留空较多，为胶囊让位的必要代价。
 
 **下一轮**：用户另一台电脑 pull 最新 commit → 干净重建（§10.23 步骤）→ DevTools/真机验：跳/≡/同伴不再被胶囊盖、可点；摇杆空心细环观感；P2 TowerManager 拆分。
+
+### 10.25 标题高清海报程序化落地轮（2026-12-05，用户「海报不好看/没按设计」驱动，已落地）
+
+**触发**：用户「主页面的海报图片还是不好看 没有按照我之前说的设计 可以把主页背景图设计好了再继续下一步」。原 title-bg 为 F7 160×90 像素占位 ×8，观感差且非 PROMPTS v2 设计。
+
+**路线（无 AI 出图工具）**：本会话无图像生成工具，改**程序化 HD 绘画**：新增 `tools/export-title-hd.mjs`（`npm run bg:hd`），1280×720 Float32 画布 + smoothstep 抗锯齿（AA 1.1）+ 椭圆/胶囊/盒图元 + 径向 glow + 旋转光锥 + 剪影并集 + 月牙轮辉光（`rim = max(0, cov(shifted)-cov)`）+ 中央负空间 mask + vignette。色板全复用 export-title-bg PALETTE hex 转 RGB，明暗用 `shade()/mix()` 派生，**不新增基础 hex**（守 STYLE 红线）。生成到 `dist/title-hd.png` 预览，read 回读目视迭代 3 轮，满意后 `npm run bg:import -- dist/title-hd.png` 安装（linear、保留 uuid）。
+
+**构图（按 PROMPTS v2 模板）**：左下四同伴（brown 坦克/熊猫/马来熊橙胸斑/树懒持装置）向右上推进；右上 towering Boss（冠徽章+红眼+怒眉+条纹西装+金领带+袖扣+蜂蜜虹吸滴落）；对角火花 28 颗左下→右上；顶部烟囱+吊灯光锥+左右蜜罐金液位窗+红色警报光锥；中央竖带（x470..810）暗色负空间给标题/按钮；图内无字。
+
+**可读性迭代（关键教训）**：v1 剪影用近黑 `shade(K,1.25)` 贴在暗绿背景上 = 暗_on_暗 完全不可读（熊变成黑团）。v2 改**身体 mid-tone 暖棕（`shade(B,1.5)`）+ 背后暖 glow 背光 + 强轮辉光 + 脸部（浅色口鼻+眼点）**才读得出熊；Boss 加怒眉+红眼 glow 才显凶。v3 收 AA 1.6→1.1 去模糊、条纹裁剪到腹部椭圆内（否则竖线浮在背景像笼子）、减火花/烟雾控包体。
+
+**包体（关键）**：v2/v3 细节增多后 PNG 336~355KB 超 300KB 预算。根因 `png-meta.encodePNG` 用 **filter 0(None) + 默认 deflate**，对平滑渐变最差。改 **Paeth(filter 4) 逐行预测 + deflate level 9** → **236.7KB**（画质不变，read 回读一致）。该改动惠及所有导出器（像素图也更小），解码侧无依赖 filter 0（import/gate 只读 IHDR/meta）。安装后 assets 总 **1883KB / 2048KB**。
+
+**落地文件**：tools/export-title-hd.mjs（新）、tools/png-meta.mjs（Paeth+level9）、package.json（+bg:hd）、bear_cocos/assets/resources/bg/title-bg.png+.meta（1280×720 linear 237KB 替换 160×90 nearest）。gate 第 4/9 组 HD 分支首次真实 exercised（minfilter linear ok）。
+
+**验证门全绿**：128 测试 / typecheck / check:cocos ALL PASSED（11 组）/ build 60.8kb。core/data 未动 → 无需 sync:cocos；preview 冻结未动。
+
+**有意偏离**：① 程序化 HD 为**风格化软边剪影+光效**，非 AI 厚涂笔触；无 AI 工具下的最优解，用户侧 AI 图就绪后 bg:import 覆盖并登记 PROMPTS 台账。② 分辨率取最低合规 1280×720（非 master 2560×1440）控包体。③ png-meta 压缩改 Paeth 属共享工具增强，为达 300KB 预算的最干净杠杆。
+
+**下一轮**：形象面板 128 组合 + 弹窗摇杆门控（已获批计划）；或用户侧 AI 海报替换。
+
+### 10.26 海报 v3 方向 + v6 占位 + 幻幻换种轮（2026-12-05，已落地）
+
+**v4–v6 迭代**：用户「还不够好」→ v4 cel shading（`paintFigure` 高光带/阴影带/薄轮辉光取代模糊 glow）+跨步姿态+接触阴影+teal/warm 调色；用户给另一 AI 参考图拍板 **v3 art direction**（马锁狗 Boss+马头骑士+斗篷主角入画+哥特工业工厂，见 DECISIONS/PROMPTS v3 模板）→ v5 整体改构图、v6 细化獒犬宽颅垂肉/马头长口鼻立耳/熔炉尖拱窗熔橙红/烟囱降高使烟可见/雾加深。**v6 291KB 已 bg:import 安装为临时占位**（assets 1937KB/2048KB，余量 111KB）。
+
+**最终路线（question 确认）**：程序化矢量剪影达不到参考图厚涂质感 → **用户侧 AI 出图 + bg:import 导入**；完整 prompt（v2 前缀色板行换青灰石变体 + v3 模板 + 负向）已交用户；AI 图宜 ≤400KB。
+
+**幻幻换种 sloth→spectacled**：用户指出海报树懒不对劲（原 species id `sloth`=懒熊非树懒，prompt 误写 arboreal sloth）→「换一种看起来聪明的熊」→ **眼镜熊**（眼周奶油斑似眼镜）。改动：data/companions.json+bears.json species（bears desc 同步）、tools/export-icon.mjs LINEUP、tools/export-title-hd.mjs 第四同伴（深棕身 shade(B,1.2)+双眼奶油眼镜斑+重绘眼点+持解码装置）、PROMPTS v2/v3 模板+台账+变更记录、STYLE 阵容/四同伴/头像行、DESIGN §4.9 复用清单+同伴头像、DECISIONS +2。**零新美术**（spectacled.png 精灵已存在）；同伴 id/性格/被动/技能不动；`sloth` 仍为主角毛色选项；core 逻辑/测试/gate 无 species 硬编码 → 无需改。
+
+**验证门**：data 改动 → sync:cocos；128 测试 / typecheck / check:cocos / build 见工作记录。store/icon-144.png 重导出（LINEUP 含 spectacled）。
+
+**下一轮**：用户 AI 图导入验收 → 形象面板 128 组合 + 弹窗摇杆门控。
+
+### 10.27 最终海报入库 + JPEG 管线轮（2026-12-05，已落地）
+
+**触发**：用户第五稿（v3.3 prompt 产物）验收「这张图很不错」「就这张图了」，给本地路径 `dist/bearsbattle.jpg`。源图 **1280×720**（正好最低合规、严格 16:9）、**413.6KB**，而当时包体余量仅 **113KB**（assets 1937KB/2048KB）→ 直接导入超门。
+
+**压缩路线**：厚涂照片级 AI 图无损 PNG 转码会膨胀，**JPEG 保质最省**。本机 **Python 3.8 + Pillow 10.4.0 可用**（ffmpeg/magick 不在 PATH）：`Image.open('dist/bearsbattle.jpg').save('dist/title-final.jpg', quality=85, optimize=True)` → **217KB**（222638B），观感无损。
+
+**管线改造（支持 JPEG，五处）**：
+- `tools/png-meta.mjs`：新增 **`imageSize(buf)`** 嗅探格式——PNG 签名读 IHDR 返回 `{w,h,ext:'png'}`；`FF D8` 扫 SOF 段（marker 0xC0..0xCF 排除 0xC4/0xC8/0xCC，跳过独立 marker 0xD8/0x01/0xD0..0xD7）返回 `{w:readUInt16BE(off+7),h:readUInt16BE(off+5),ext:'jpg'}`；否则 throw。`imageMeta(uuid,name,w,h,filter,ext)` 与 `writeImage(outDir,name,buf,w,h,filter,ext)` 加 **ext 参**：`files:['.json','.'+ext]`、`userData.hasAlpha = ext==='png'`、落 `${name}.${ext}`+`.meta` 保留既有 uuid。
+- `tools/import-title-bg.mjs`：删本地 readIHDR 改用 `imageSize`；接受 PNG/JPEG；`writeImage(...,'linear',ext)`；**导入后 rmSync 删异格式旧文件+meta**（title-bg.png/.meta 或 title-bg.jpg/.meta）防 Cocos 同名路径冲突。
+- `tools/export-title-bg.mjs`（bg:cocos 160×90 像素回退）：写 png 后 **rmSync 删 title-bg.jpg+.meta**，保证任一时刻只有一种格式。
+- `tools/check-cocos.mjs`：import imageSize；资源解析扩展名列表加 `.jpg`；filter 扫描循环含 `.jpg.meta`；allowLinear 认 `bg/title-bg.png.meta` 或 `.jpg.meta`；第 9 组背景断言改**优先 jpg 再 png**（`bgPath = existsSync(bgJpg) ? bgJpg : bgPng`）+ 用 imageSize 取尺寸。
+- **TowerManager 无需改**：加载路径 `bg/title-bg/spriteFrame` 与扩展名无关（:282）。`tools/audit-build.mjs` 只按 `sprites/` 目录名统计 native png（:62/:123），bg 不参与 → jpg 不影响审计；**微信构建后仍需跑 audit:build 实测**。
+
+**入库**：`npm run bg:import -- dist/title-final.jpg` → `bear_cocos/assets/resources/bg/title-bg.jpg`（linear、1280×720、217KB），旧 title-bg.png+.meta 被导入脚本删除；**assets 总 1864KB / 2048KB（余量 184KB）**。
+
+**验证门全绿**：check:cocos **ALL CHECKS PASSED**（11 组）/ **128 测试** / typecheck 干净 / build **60.9kb**。core/data 本轮未动（换种轮已 sync）→ 无需再 sync:cocos；preview 冻结未动。
+
+**有意偏离**：① 最终图取 **JPEG q85** 而非 PNG——413.6KB 超 113KB 余量，无损转码膨胀，JPEG 为包体最优且厚涂图观感无损；② 分辨率取最低合规 1280×720（源图即此尺寸）；③ **用户验收覆盖构图规格偏离**（Boss 长外套非裸肌肉挽具/川宝蹲姿/中央工厂偏亮 UI 负空间弱于模板/身高序部分未达/幻幻圆眼镜观感），验收权在用户不再迭代；④ 台账模型/seed 用户未提供，待补。
+
+**下一轮**：形象面板 128 组合 + 弹窗摇杆门控（已获批计划）；微信端那份克隆 pull + 删 build/wechatgame + 清 library/temp + 填真实 AppID 重建 + audit:build + DevTools/真机确认（jpg 首次进微信产物）。
+
+### 10.28 标题改名 + 删预览 + 紧迫特效 + 音乐阴暗化轮（2026-12-05，已落地）
+
+**触发**：用户标题截图圈除居中像素主角预览「这里可以删掉」+「主页面要有紧迫感、音乐要阴暗一些、游戏叫『快跑啊大熊-血汗工厂』」。question 两问锁定：副标题排布「主『快跑啊大熊』+副『血汗工厂』」、紧迫感「加零新美术动态特效」。
+
+**TowerManager.showTitle 改动**：① 删 `heroPreview` 三层像素预览块（冷静像素脸与阴暗哥特背景冲突）；② 主标题改 `mkLabel(t,'快跑啊大熊',54,...)`、副标题改 `mkLabel(t,'血汗工厂',20,...)`；③ 新增紧迫特效层（bg 之后、文字/按钮之前）：全屏 `mkRect(...,T.red,'alarm')` + `opacity` 0→22→0 repeatForever 警报脉冲；14 颗 `mkRect(t,3,3,ex,-380, orange|goldHi,'ember')` 位置 tween `new Vec3(ex+drift,380,0)` 上升 + UIOpacity 淡入淡出 repeatForever（确定性模运算布点/时长/延迟，非 Math.random）；主标题 `opacity` 255→210→255 呼吸。④ 新增 `private titleFx: object[]` + `private stopTitleFx()`（索引循环 `Tween.stopAllByTarget`），在 showTitle 重建与 startGame 销毁标题前调用防 tween 泄漏。新增 import `Vec3`。
+
+**cc 桩**：`Tween.repeatForever(embedTween?)` 补入 tools/cocos-check/cc.d.ts（引擎 3.8.8 `cocos/tween/tween.ts:685` 核实存在）；Vec3 桩已有。
+
+**core/music.ts 阴暗化**：`LOOPS.title` 由 `{root:60,MAJOR,bpm:80,triangle,drums:light,pad:none,prog:[0,4,5,3]}` 改 `{root:57,MINOR,bpm:66,lead:'sine',long:true,pad:'wind',drums:'none',prog:[0,5,2,6]}`；`TITLE_MELODY` 重写为低音区 A3–G4（57/59/60/62/64/65/67）稀疏小调旋律，全部落在 A 自然小调音阶（root57 MINOR 音级 {0,2,3,5,7,8,10}），满足 music.test「melody/bass in scale」。
+
+**gate（只增不减 + 改写扫描目标）**：第 9 组 +3 断言（改名+删预览 `!/疯狂大熊/ && !/heroPreview/`；紧迫特效 `'ember'/'alarm'/repeatForever/stopTitleFx`；音乐阴暗读 core/music.ts title 行 root5x/MINOR/bpm6x/sine/wind/none）；第 10 组原「网格探索解谜」副标题 needle **改写**为 `mkLabel(t,'血汗工厂',20`（副标题已不含玩法类型字样，扫描目标随改名更新，reset 弹窗断言保留）。tests/music.test.ts +1「title loop is dark」断言 bpm≤72/root≤57/sine/drums none/pad≠none/long/旋律最高≤69。
+
+**验证门全绿**：sync:cocos copied=1（music.ts）；**129 测试** / typecheck 干净 / check:cocos **ALL CHECKS PASSED**（11 组）/ build **60.8kb**。preview 冻结未动。
+
+**有意偏离**：① 副标题弃「网格探索解谜」字样（用户选最简两行），玩法类型仍在玩法说明/GDD；② 紧迫特效用确定性模运算布点（非随机）保证可复现；③ 标题呼吸用 UIOpacity 微脉冲而非改色/描边（保可读性）；④ 改名只改显示名与文档现行文本，代码符号/仓名/存档键保留。
+
+**下一轮**：形象面板 128 组合 + 弹窗摇杆门控；微信端干净重建 + 真机验新标题/音乐/特效。
 

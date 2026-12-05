@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { join, dirname, relative } from 'path';
 import { fileURLToPath } from 'url';
+import { imageSize } from './png-meta.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const COCOS = join(ROOT, 'bear_cocos');
@@ -218,7 +219,7 @@ for (const w of [...wanted].sort()) {
   if (w.includes('*')) continue;
   const rel = w.endsWith('/spriteFrame') ? w.slice(0, -'/spriteFrame'.length) : w;
   const base = join(RES, rel);
-  const hit = ['.json', '.mp3', '.png'].some((e) => existsSync(base + e));
+  const hit = ['.json', '.mp3', '.png', '.jpg'].some((e) => existsSync(base + e));
   if (!hit) { bad(`resource missing: ${w}`); missing++; }
 }
 check(missing === 0, `${wanted.size} resource paths all resolve under assets/resources`);
@@ -254,12 +255,12 @@ let dirMissing = 0;
 for (const d of dirs) if (!existsSync(d + '.meta')) { bad(`missing dir meta: ${relative(ASSETS, d)}`); dirMissing++; }
 check(dirMissing === 0, `${dirs.length} asset directories all have metas`);
 
-for (const f of all.filter((x) => x.endsWith('.png.meta'))) {
+for (const f of all.filter((x) => x.endsWith('.png.meta') || x.endsWith('.jpg.meta'))) {
   const m = JSON.parse(readFileSync(f, 'utf8'));
   const tex = m.subMetas['6c48a'];
   const sf = m.subMetas.f9941;
   const rel = relative(ASSETS, f).split('\\').join('/');
-  const allowLinear = rel === 'resources/bg/title-bg.png.meta';
+  const allowLinear = rel === 'resources/bg/title-bg.png.meta' || rel === 'resources/bg/title-bg.jpg.meta';
   const filterOk = allowLinear
     ? (tex.userData.minfilter === 'nearest' || tex.userData.minfilter === 'linear') && (tex.userData.magfilter === 'nearest' || tex.userData.magfilter === 'linear')
     : tex.userData.minfilter === 'nearest' && tex.userData.magfilter === 'nearest';
@@ -466,14 +467,17 @@ check(/const CAPSULE_SAFE_X = 440/.test(tm) && /CAPSULE_SAFE_X - 30/.test(tm) &&
 check(/mkLabel\(bar, '', 12, T\.green, 140, 24, \{ w: 190/.test(tm), 'goal label narrowed and shifted left so row1 right ends before the capsule safe zone');
 check(/mkRect\(bar, 1280, TOP_H, 0, 0, T\.ink, 'bg'\)/.test(tm) && /mkRect\(bar, 1280, TOP_H \/ 2, 0, TOP_H \/ 4, T\.bgPanel, 'row1bg'\)/.test(tm), 'row1 (floor/goal/menu row) uses the green panel colour, row2 stays pure black (F5)');
 check(!/T\.gold, 'edge'/.test(tm) && !/T\.gold, 'divider'/.test(tm), 'no drawn divider lines: rows are separated by colour blocks only (F5)');
+const bgJpg = join(RES, 'bg', 'title-bg.jpg');
 const bgPng = join(RES, 'bg', 'title-bg.png');
-const bgBuf = existsSync(bgPng) ? readFileSync(bgPng) : null;
-const bgW = bgBuf ? bgBuf.readUInt32BE(16) : 0;
-const bgH = bgBuf ? bgBuf.readUInt32BE(20) : 0;
+const bgPath = existsSync(bgJpg) ? bgJpg : bgPng;
+const bgBuf = existsSync(bgPath) ? readFileSync(bgPath) : null;
+const bgDims = bgBuf ? imageSize(bgBuf) : { w: 0, h: 0 };
+const bgW = bgDims.w;
+const bgH = bgDims.h;
 const bgPixel = bgW === 160 && bgH === 90;
 const bgHd = bgW >= 1280 && bgH >= 720 && bgW * 9 === bgH * 16;
 check(!!bgBuf && (bgPixel || bgHd), `title background is 160x90 pixel placeholder (x8) or >=1280x720 16:9 HD import (got ${bgW}x${bgH})`);
-const bgFilter = bgBuf ? JSON.parse(readFileSync(bgPng + '.meta', 'utf8')).subMetas['6c48a'].userData.minfilter : '';
+const bgFilter = bgBuf ? JSON.parse(readFileSync(bgPath + '.meta', 'utf8')).subMetas['6c48a'].userData.minfilter : '';
 check(bgHd ? bgFilter === 'linear' : bgFilter === 'nearest', `title-bg filter matches source: HD=linear, pixel placeholder=nearest (got ${bgFilter})`);
 check(/loadFrame\('bg:title', 'bg\/title-bg\/spriteFrame'\)/.test(tm) && /this\.frames\['bg:title'\]/.test(tm), 'title screen paints the fullscreen background sprite (F7 pixel placeholder / F8 HD import)');
 check(!/PANEL_W|MAP_X|mkNode\('panel'/.test(tm), 'left panel removed (layout F is a full-width map)');
@@ -489,6 +493,10 @@ check(!/SWIPE_MIN/.test(miSrc), 'swipe-to-move removed (dynamic joystick + keys 
 check(/onDir: \(d: Dir\) => boolean/.test(miSrc) && /private doMove\(dir: Dir, skills\?: TowerSkillDef\[\]\): boolean/.test(tm), 'doMove reports moved so the joystick can stop repeating on block');
 check(/private playing = false/.test(tm) && /private showTitle\(\)/.test(tm) && /private startGame\(fresh: boolean\)/.test(tm), 'title screen gates gameplay behind a playing flag (no abrupt cold start)');
 check(/this\.hasSave = !!raw/.test(tm) && /继续冒险/.test(tm) && /开始游戏/.test(tm), 'title offers continue when a save exists, fresh start otherwise');
+check(/mkLabel\(t, '快跑啊大熊'/.test(tm) && /mkLabel\(t, '血汗工厂'/.test(tm) && !/疯狂大熊/.test(tm) && !/heroPreview/.test(tm), 'title renamed to 快跑啊大熊 / 血汗工厂 and the calm pixel hero preview is removed');
+check(/'ember'/.test(tm) && /'alarm'/.test(tm) && /repeatForever\(\)/.test(tm) && /private stopTitleFx\(\)/.test(tm) && /Tween\.stopAllByTarget\(this\.titleFx\[i\]\)/.test(tm), 'title adds zero-new-art urgency fx (rising embers + red alarm pulse + title pulse) with tween cleanup on destroy');
+const musicSrc = readFileSync(join(ROOT, 'core/music.ts'), 'utf8');
+check(/title: \{ id: 'title', root: 5\d, scale: MINOR, bpm: 6\d, lead: 'sine'/.test(musicSrc) && /title: \{[^}]*pad: 'wind', drums: 'none'/.test(musicSrc), 'title loop darkened (low minor root, slow bpm, sine lead, wind pad, no drums)');
 check(/private mkPortrait\(/.test(tm) && /private renderCompanions\(\)/.test(tm) && /private companionRow!: Node/.test(tm), 'companion portraits reuse species sprites in HUD row2 right');
 check(/this\.mkPortrait\(box, c\.id/.test(tm), 'companion popup shows portraits alongside passive/skill text');
 check(/floatText\(p: Pos/.test(mvSrc) && /burst\(p: Pos/.test(mvSrc) && /lunge\(dir: Dir/.test(mvSrc), 'MapView exposes cell-anchored float text, hit burst and hero lunge vfx');
@@ -555,7 +563,7 @@ for (const dir of ['core', 'data', 'tests', 'tools', 'preview', 'platform']) {
   }
 }
 check(termBad === 0, 'legacy tower term gone from all code/data/tests/tools (current wording is sweatshop / grid-exploration)');
-check(/网格探索解谜/.test(tm) && /清空当前血汗工厂进度/.test(tm) && /清空血汗工厂进度/.test(tm), 'title subtitle and reset popups use the renamed wording');
+check(/mkLabel\(t, '血汗工厂', 20/.test(tm) && /清空当前血汗工厂进度/.test(tm) && /清空血汗工厂进度/.test(tm), 'title subtitle and reset popups use the renamed wording');
 
 const docTargets = [
   ['docs/GDD.md', null],

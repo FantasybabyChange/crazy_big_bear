@@ -16,7 +16,7 @@ const BORDER = 3;
 const FIELD = '#F5C542';
 const INK = '#1F150C';
 
-const LINEUP = ['brown', 'panda', 'sun', 'sloth'];
+const LINEUP = ['brown', 'panda', 'sun', 'spectacled'];
 
 function rgb(h) {
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

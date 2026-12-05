@@ -20,7 +20,7 @@
 产物 `store/icon-144.png`，生成 `npm run icon [scale]`（`tools/export-icon.mjs`，复用 `export-sprites.mjs` 导出的 SPRITES 真源，不另画一份）。
 
 - 规格：144×144、8bit RGBA PNG、1.0KB（微信要求 <2MB）。全出血方形，不做圆角（由平台裁）。
-- 阵容：四只初始熊 chaos(brown) / mimi(panda) / chuan(sun) / huanhuan(sloth)，2×2。左上主角、右上熊猫黑白对比、左下马来熊橙胸斑作暖色焦点、右下懒熊奶油面罩。
+- 阵容：四只初始熊 chaos(brown) / mimi(panda) / chuan(sun) / huanhuan(spectacled)，2×2。左上主角、右上熊猫黑白对比、左下马来熊橙胸斑作暖色焦点、右下眼镜熊奶油眼镜斑。
 - 色板全部复用现有 token，无新色：底 gold-hi `#F5C542` 平涂，描边与外框 ink `#1F150C`。**禁渐变/软阴影**（本文件第 4 行），故用 1 源像素硬描边（8 邻域膨胀剪原掩码）而非投影。
 - 构图：sprite 16×16 外扩 1 源像素描边 → 18×18 盒，scale=4 → 72px 盒，2×2 恰好铺满 144（margin=(size−2×cell)/3=0），外框 3px。
 - **scale 取舍已实测**：scale=3（48px 熊、12px 留白）在 432 放大图更清爽，但按真实显示尺寸 64/48 降采样对比后，scale=4 的四熊仍可辨且更醒目，scale=3 退化成「大片黄底+四个小点」。故定 scale=4，接受边缘紧凑。对比脚本 `dist/icon-compare.mjs`（dist 被 gitignore，需要时重写）。
@@ -48,8 +48,8 @@
   - **分层资产（18 张 16×16 PNG，已落地 `assets/resources/sprites/hero/`，`npm run hero:cocos`）**：身体层（毛色 baked，8 张 `body-*`）+ 发型层（透明底 overlay，8 张 `hair-*`）+ 性别细节层（2 张 `gender-*`），运行时叠 3 个 Sprite 节点，**渲染顺序 body → hair → gender**（性别眉毛/睫毛/腮红最后画，不被长发遮住）。**Cocos Sprite.color 是 multiply tint，不能黑毛变白毛，故每毛色 baked 一张身体**，靠分层而非调色。包体 +~4KB。
   - 主角身体带工牌挂绳（gold-hi `#F5C542`）兑现血汗工厂逃生主题；脚/阴影用 wood-dark。
   - 四同伴**不可自定义**（固定角色形象）。
-- **四同伴**：chaos→brown / 强熊→panda / 川宝→sun / 幻幻→sloth，精灵已存在直接复用。同伴**不上网格移动**，只在右面板同伴行与营救点 entities 显示。
-- **小k/绿绿删除**：`spectacled`/`polar` 精灵释放（polar 可作主角，spectacled 留后续章节）。
+- **四同伴**：chaos→brown / 强熊→panda / 川宝→sun / 幻幻→spectacled（2026-12-05 换种，眼镜斑=聪明相），精灵已存在直接复用。**身高序（2026-12-05 用户定）：强熊最高，其余三熊差不多高**；幻幻眼镜斑是天然奶油毛斑非真眼镜。同伴**不上网格移动**，只在右面板同伴行与营救点 entities 显示。
+- **小k/绿绿删除**：`spectacled`/`polar` 精灵释放（spectacled 已用于幻幻，polar 可作主角、留后续章节）。
 - 技能图标（若需）：主角奋力一击 / chaos 背锅护盾 / 强熊 下午茶回血 / 川宝 需求三连 / 幻幻 精准甩锅，16×16 同管线，阶段 3 定稿。
 
 ### 血汗工厂图素 token（新颜色先入本表）
@@ -183,13 +183,13 @@ Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位*
 - **双行分工（bar 局部坐标，row1 y=+24 / row2 y=-24）**：**row1** = 楼层（左）+ 楼层目标（中偏左）+ 跳过/菜单图标（右簇）；**row2** = 角色块（左：名/Lv攻防/HP条/气力条）+ 门禁卡与同伴头像（右簇）。角色块与门禁卡/同伴**不再浮在地图上**（F10 大地图铺满视口时浮层会遮地图顶行）。**微信胶囊安全区**：原生胶囊（••• ◉）占屏幕右上，bar 局部 **x≥440（`CAPSULE_SAFE_X`）两行留空**，右簇全部 `CAPSULE_SAFE_X - offset` 定位（胶囊安全区轮）。
 - **战争迷雾**：未探索格 `node.active=false`（纯黑，与视口外格视觉相同）；探索过**永久全亮**，无暗化三态。视野方形 Chebyshev，半径 `2 + floor(lv/5) + (川宝 detect ? 2 : 0)`。**教学层无迷雾，全图点亮**。
 - **顶黑边 HUD（bar 局部坐标，row1 y=+24 / row2 y=-24）**：**row1** 楼层 15 bold goldHi 左对齐 w170 @x=-555；楼层目标 12 green 左对齐 **w190 @140**（胶囊安全区轮收窄左移）。**row2** 主角名 15 bold goldHi w160 @-540；属性行（Lv/攻/防）13 text w170 @-360；**HP 条 150×14 @-180 填充 `T.green`** + 数值 11 textHi 叠在条上；**气力条 110×10 @-30 填充 `T.blue`** + 数值 10 textHi 叠在条上；门禁卡 12 textDim w160 @120。条底 `T.ink`，填充 `anchorX=0` 从左向右增长，**不用 Graphics**。
-- **同伴头像行** companionRow **140×40 顶黑边 row2 右簇 @(bar CAPSULE_SAFE_X-80=360,-24)**（胶囊安全区轮左移避胶囊，不透明，不再浮地图）：已收集同伴 **30px 头像间距 6** 居中（复用 species 精灵 chaos=brown/强熊=panda/川宝=sun/幻幻=sloth）；**空时不显示任何内容**。
+- **同伴头像行** companionRow **140×40 顶黑边 row2 右簇 @(bar CAPSULE_SAFE_X-80=360,-24)**（胶囊安全区轮左移避胶囊，不透明，不再浮地图）：已收集同伴 **30px 头像间距 6** 居中（复用 species 精灵 chaos=brown/强熊=panda/川宝=sun/幻幻=spectacled）；**空时不显示任何内容**。
 - **技能不常驻**：无技能竖排。撞怪（或点相邻怪）弹战斗预览卡，卡内**技能横排点选叠加**：按钮 **108×40 @y=68、间距 8、字号 12**，文案「名字 N气」；未选 face `T.woodBtn` + label `T.textHi`，**选中 face `T.goldHi` + label `T.ink`**；默认预选 `bestSkillCombo` 推荐组合，每次点选实时重算损失/回合/耗气与可胜判定（可胜 green / 不可胜 red）。
 - **菜单/跳过收成图标**：menuBtn「≡」**40×40 @(bar CAPSULE_SAFE_X-30=410,+24)** 字号 22、skipBtn「跳」**40×40 @(bar CAPSULE_SAFE_X-78=362,+24)** 字号 16（仅 `floor.tutorial` 时 active），**顶黑边 row1 右簇、胶囊安全区左**（不再浮地图）。
 - **动态摇杆（空心细描边环，不框死位置）**：**左半屏（mv-local x<0 ⟺ 设计 x<640）按下即在指尖浮现** base Graphics 圆 r70 **lineWidth 2 只描边 `T.textHi` 不填充** + knob Graphics 圆 r26 **lineWidth 2 描边 `T.textHi` + 微填充 `Color(textHi, alpha 40)`**（参考图空心细环风格，非实心圆盘），初始隐藏；**松手即 `active=false`（无淡出）**。按住自动连走（间隔 0.18s、死区 12px、半径 56px），按下本身不动须拖过死区。**透明度可调**：菜单 30/60/90% 三预设，存 `save.joystickOpacity`（**默认 0.9**，夹 0.1~1）。**右半屏忽略、无点按**（固定摇杆轮起去点按），桌面方向键 WASD 照旧；**去掉滑动与 D-pad**。**全部全局 input TOUCH_START/MOVE/END/CANCEL + 单触摸 ID 跟踪**（绕开节点传播/吞触摸）。
 - **事件播报** msgLb **浮地图底行 @(0,-336)**，w1000，13 textHi wrap 左对齐 **outline 2 无底**，末 3 行；`showMsg` 置 opacity 255 → **delay 2s → 0.4s 淡出到 0**（`Tween.stopAllByTarget` 防叠加），不常驻遮挡视线。
 - **技能/战斗特效（零新美术，全 tween+Graphics）**：MapView fx 层（world 子节点随摄像机）`floatText` 飘字 16 bold outline2 上升 36px 0.6s 淡出 / `burst` 命中环 Graphics r6→26 0.28s 淡出 / `lunge` 主角正弦前冲 ±12px 0.14s；TowerManager `banner` 屏幕空间横幅 26 bold outline3 **@(0,210)**（技能名/升级/营救/进层，落在地图上部而非黑边）。色值复用 `T.green/red/orange/goldHi/blue/textDim`，**无新色**。
-- **标题界面**：全屏背景 `bg/title-bg`（**F8 起目标为高清非像素 key art**：四同伴 vs 第一章最终 Boss「血汗工厂主」对立、紧迫感、主角捏脸**不入画**，AI 出图见 PROMPTS.md v2 模板，`npm run bg:import -- <图.png>` 导入 **linear** 过滤、严格 16:9 ≥1280×720、保留 uuid；**现 160×90 像素占位**由 `npm run bg:cocos` 生成 ×8 铺满，F7 工厂夜班场景：吊灯光锥/砖墙侧管道/左右蜜罐金色液位窗/传送带蜜罐/地面反光/四周 vignette，色板全复用 T 零新色，导入高清后替换）；缺帧回退 `T.bgDeep`。swallow 触摸，「疯狂大熊」54 bold goldHi outline3 @210 + 副标题 20 textDim @160 + 主角 3 层预览 128px @60；按钮 280 宽（继续冒险/重新开始 或 开始游戏 + 玩法说明 + 声音开关）。`playing` 标志门控 gameplay，UiKit roots 提到标题之上使说明弹窗可见。**高清构图中央竖带留暗色负空间给标题/按钮**（安全区见 PROMPTS.md）。
+- **标题界面**：全屏背景 `bg/title-bg`（**现 = 用户侧 AI 最终 key art `title-bg.jpg`**，1280×720 **linear 217KB**，v3.3 prompt 第五稿验收定稿：厚涂夜景哥特工厂，左下斗篷主角+四同伴抱团从雾中推进（强熊熊猫最高、chaos 棕熊/川宝马来熊/幻幻眼镜熊等高），右上马锁狗 Boss 双红灯笼+马头骑士守卫，中央工厂渐暗负空间，teal-shadow/orange-highlight 调色；`npm run bg:import -- <图.png|jpg>` 导入 **linear** 过滤、严格 16:9 ≥1280×720、保留 uuid、删异格式旧文件，见 PROMPTS.md v3 模板/台账）。**回退**：`npm run bg:hd`（tools/export-title-hd.mjs）程序化 1280×720 HD（cel shading+剪影+轮辉光+左下雾带，色板复用 T 零新 hex）；`npm run bg:cocos` 160×90 像素占位 ×8 铺满（F7 工厂夜班：吊灯光锥/砖墙侧管道/蜜罐液位窗/传送带/地面反光/vignette）；两者均清异格式 title-bg。缺帧回退 `T.bgDeep`。swallow 触摸，**「快跑啊大熊」54 bold goldHi outline3 @210 + 副标题「血汗工厂」20 textDim @160**（改名轮，原「疯狂大熊/逃离蜂蜜血汗工厂·网格探索解谜」废弃）；**居中像素主角预览已删除**（用户圈除，冷静像素脸破坏阴暗紧迫调性）；**零新美术紧迫特效**：14 颗 3×3 火星（orange/goldHi）自底上升+淡入淡出 repeatForever、全屏 red 警报脉冲 opacity 0→22→0、主标题 opacity 255→210→255 呼吸，全 tween+mkRect 复用 T 零新 hex，`titleFx` 目标列表 + `stopTitleFx()`（Tween.stopAllByTarget）在 showTitle 重建/startGame 销毁前清理防泄漏；按钮 280 宽（继续冒险/重新开始 或 开始游戏 + 玩法说明 + 声音开关）。`playing` 标志门控 gameplay，UiKit roots 提到标题之上使说明弹窗可见。**构图中央渐暗雾面留负空间给标题/按钮**（安全区见 PROMPTS.md；用户验收图中央偏亮，负空间弱于模板，已接受）。
 - **装备/背包/同伴/操作说明/形象/重开/返回主界面全走弹窗**，复用 `UiKit.detail`：菜单 **584** 高（标题 @225、**7 按钮** 260×46 自 y=170 步长 54：装备/背包/同伴/操作说明/声音开关/重开本档/**返回主界面**、摇杆透明度标签 @**-204** + 三预设 90×36 @y=**-244**）、战斗预览卡 **460** 高、操作说明 **9 行**（含动态摇杆/技能弹窗/教学层规则）、**同伴弹窗每行 44px 头像**。**返回主界面** = persist + playing=false + closeModal + showTitle（F8-a）。
 - **弹窗门控移动**：`UiKit.modalActive`（`mask()` 置 true / `closeModal()` 置 false），`doMove` 开头 `modalActive || dialogueActive` 直接 return，防摇杆按住时弹窗每 0.18s 反复重建。
 
@@ -199,7 +199,7 @@ Cocos 侧（已落地，`Ui.ts`）：无 CSS，硬阴影用**双层矩形错位*
 
 芯片音乐，`core/music.ts` 程序生成 12 loops + `preview/audio.ts` WebAudio 播放（M1 已落地）：
 - 10 biome loop（调式/速度/乐器见 DESIGN.md M1 映射表）：forest C96 triangle / thicket G100 装饰音 / river F92 流水垫 / mist Am80 稀疏长音 / outpost D多利亚104 军鼓 / swamp Em76 气泡垫 / thorns B弗里几亚108 不协和装饰 / cliff D88 风声垫 / hive E弗里几亚120 密集方波琶音 / golden C112 sine 钟琴高音
-- boss loop：Am150 square 主 + 全鼓组；title loop：C80 手写主题旋律（boot 开场对话期间播）
+- boss loop：Am150 square 主 + 全鼓组；title loop：**A 小调 66 低沉 sine 长音 + wind 噪声垫 + 无鼓**（改名轮阴暗化，原 C80 大调 triangle 明亮主题废弃；低音区 A3–G4 稀疏旋律，逃亡紧迫氛围）
 - 战斗变体 = 当前 biome loop 提速×1.3 + square 主音 + 鼓组升档（旋律不变）；boss 关直接 boss loop（bpm 保持 150）
 - 鼓组四档 none/light/snare/full（sine 底鼓 + noise 踩镲/军鼓）；垫音 water/wind 噪声垫 + bubble 正弦气泡
 - 总线 0.6 / 音乐 bus 0.22 / 音效 bus 0.5；静音存 save.muted，音乐/音效分离存 preview 独立键

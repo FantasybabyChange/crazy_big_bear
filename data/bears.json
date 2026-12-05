@@ -81,9 +81,9 @@
     {
         "id": "huanhuan",
         "name": "幻幻",
-        "species": "sloth",
+        "species": "spectacled",
         "role": "ranger",
-        "desc": "毛发蓬乱的懒熊神射手，平时慢吞吞，箭无虚发。",
+        "desc": "眼周奶油斑像戴眼镜的眼镜熊神射手，看着聪明，箭无虚发。",
         "color": "#7F8C8D",
         "base": {
             "hp": 360,

@@ -15,6 +15,7 @@ import {
   Tween,
   UIOpacity,
   UITransform,
+  Vec3,
   game,
   input,
   resources,
@@ -100,6 +101,7 @@ export class TowerManager extends Component {
   private playing = false;
   private hasSave = false;
   private titleRoot: Node | null = null;
+  private titleFx: object[] = [];
   private lastDir: Dir = 'down';
 
   private floorLb!: Label;
@@ -304,8 +306,14 @@ export class TowerManager extends Component {
     return n;
   }
 
+  private stopTitleFx(): void {
+    for (let i = 0; i < this.titleFx.length; i++) Tween.stopAllByTarget(this.titleFx[i]);
+    this.titleFx = [];
+  }
+
   private showTitle(): void {
     const root = this.node;
+    this.stopTitleFx();
     if (this.titleRoot) {
       this.titleRoot.removeFromParent();
       this.titleRoot.destroy();
@@ -327,17 +335,26 @@ export class TowerManager extends Component {
     };
     t.on(Node.EventType.TOUCH_START, swallow, this);
     t.on(Node.EventType.TOUCH_END, swallow, this);
-    mkLabel(t, '疯狂大熊', 54, T.goldHi, 0, 210, { w: 900, bold: true, outline: 3 });
-    mkLabel(t, '逃离蜂蜜血汗工厂 · 网格探索解谜', 20, T.textDim, 0, 160, { w: 900 });
-    const hero = mkNode('heroPreview', t, 128, 128, 0, 60);
-    const parts = ['body-' + this.save.appearance.fur, 'hair-' + this.save.appearance.hair, 'gender-' + this.save.appearance.gender];
-    for (let i = 0; i < parts.length; i++) {
-      const pn = mkNode('part', hero, 128, 128, 0, 0);
-      const sp = pn.addComponent(Sprite);
-      sp.sizeMode = Sprite.SizeMode.CUSTOM;
-      const sf = this.frames['hero:' + parts[i]];
-      if (sf) sp.spriteFrame = sf;
+    const alarm = mkRect(t, 1280, 720, 0, 0, T.red, 'alarm');
+    const alarmOp = opacity(alarm, 0);
+    this.titleFx.push(alarmOp);
+    tween(alarmOp).to(0.9, { opacity: 22 }).to(0.9, { opacity: 0 }).repeatForever().start();
+    for (let i = 0; i < 14; i++) {
+      const ex = -620 + ((i * 173) % 1240);
+      const drift = ((i * 37) % 60) - 30;
+      const dur = 3 + ((i * 53) % 30) / 10;
+      const delay = (i * 0.37) % 3;
+      const em = mkRect(t, 3, 3, ex, -380, i % 3 === 0 ? T.goldHi : T.orange, 'ember');
+      const eo = opacity(em, 0);
+      this.titleFx.push(em, eo);
+      tween(em).delay(delay).to(dur, { position: new Vec3(ex + drift, 380, 0) }).call(() => { em.setPosition(ex, -380, 0); }).repeatForever().start();
+      tween(eo).delay(delay).to(dur * 0.2, { opacity: 210 }).to(dur * 0.6, { opacity: 150 }).to(dur * 0.2, { opacity: 0 }).repeatForever().start();
     }
+    const titleLb = mkLabel(t, '快跑啊大熊', 54, T.goldHi, 0, 210, { w: 900, bold: true, outline: 3 });
+    const titleOp = opacity(titleLb.node, 255);
+    this.titleFx.push(titleOp);
+    tween(titleOp).to(1.1, { opacity: 210 }).to(1.1, { opacity: 255 }).repeatForever().start();
+    mkLabel(t, '血汗工厂', 20, T.textDim, 0, 160, { w: 900 });
     let y = -60;
     if (this.hasSave) {
       const cont = mkButton(t, '继续冒险', 280, 54, 0, y, { primary: true, size: 20 });
@@ -372,6 +389,7 @@ export class TowerManager extends Component {
     this.playing = true;
     this.moveInput.setActive(true);
     this.moveInput.setJoyOpacity(this.save.joystickOpacity);
+    this.stopTitleFx();
     if (this.titleRoot) {
       this.titleRoot.removeFromParent();
       this.titleRoot.destroy();

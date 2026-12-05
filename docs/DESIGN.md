@@ -55,7 +55,7 @@
 
 ### 主题转向（2026-12-03 第四轮，用户拍板）
 
-第一章从「温馨蜂蜜森林冒险」改为**逃离蜂蜜血汗工厂**：职场讽刺黑色幽默，兑现标题「疯狂大熊」——疯狂 = 996 把熊逼疯。
+第一章从「温馨蜂蜜森林冒险」改为**逃离蜂蜜血汗工厂**：职场讽刺黑色幽默，兑现标题「快跑啊大熊」——快跑 = 996 血汗工厂逼熊出逃的紧迫感。
 
 一句话：熊在蜂蜜森林里的血汗工厂上班，被榨干后决定逃出去。沿途领导变成 boss 和怪物，一路逃生一路找出路，收集各品类熊与装备，最终战胜最大 boss 逃离工厂。
 
@@ -463,7 +463,7 @@ Chapter {
 
 ### 4.9 复用 / 废弃 / 重新引入清单
 
-**复用**：12 精灵（7 熊+5 杂兵，其中 spectacled/polar 释放留后续章节；四同伴用 brown/panda/sun/sloth）、12 音乐 loop、rng、Cocos 工程壳、Ui toolkit（token/节点工厂/UiKit dialogue/modal/toast）、Background AMBIENT 氛围、storage、微信构建链路、check:cocos/audit:build/sync:cocos 工具、tests 框架、export-sprites PNG 编码器（生成 tileset / 主角 / Boss）。
+**复用**：12 精灵（7 熊+5 杂兵，其中 polar 释放留后续章节、spectacled 已用于幻幻；四同伴用 brown/panda/sun/spectacled）、12 音乐 loop、rng、Cocos 工程壳、Ui toolkit（token/节点工厂/UiKit dialogue/modal/toast）、Background AMBIENT 氛围、storage、微信构建链路、check:cocos/audit:build/sync:cocos 工具、tests 框架、export-sprites PNG 编码器（生成 tileset / 主角 / Boss）。
 
 **废弃**：battle.ts 自动战斗、growth.ts 放置经济、StageDef waves、BattleView 事件回放、GameManager 挂机循环（**Cocos 旧入口已于 2026-12-04 物理删除**：GameManager.ts/BattleView.ts/Background.ts 各含 meta 共 6 文件 + main.scene 摘除组件引用，GameRoot 只剩 TowerManager 活动入口；旧 core/data 与 preview 保留供冻结蓝本与 32 测试，见 TECH §10.21）、蜂蜜库存（普通拾取）、本章重置、离线收益、小k/绿绿两只熊。
 
@@ -518,8 +518,8 @@ Chapter {
 **落地**：
 - **左栏布局**：panel 224×720 @(-528,0)，地图 mapView 1056×720 @(112,0)。左栏自上而下：楼层/门禁卡/主角名/Lv攻防/HP条/气力条/目标/同伴头像行(32px)/技能竖排(160×40+30px头像)/菜单/跳过/虚拟摇杆(160×160)。msgLb 移地图底部 @(112,-336) outline2 无底。
 - **虚拟摇杆**：base Graphics 圆 r70 + knob 圆 r26，按住 0.18s 间隔自动连走，死区 12px、半径 56px；`doMove` 返回 boolean，被挡即暂停重复防 toast 刷屏。保留点按（点怪预览/点相邻格走）与方向键 WASD。
-- **标题界面**：铺满背景（**F8 目标高清非像素 key art**：四同伴 vs 第一章最终 Boss「血汗工厂主」对立、紧迫感、主角捏脸**不入画**，AI 出图见 PROMPTS.md v2 + `npm run bg:import` 导入 linear；**现 F7 160×90 像素占位** ×8，见 TECH §10.17/§10.18；缺帧回退 T.bgDeep），「疯狂大熊」+ 副标题 + 主角预览；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
-- **同伴头像**：复用 species 精灵（chaos=brown/强熊=panda/川宝=sun/幻幻=sloth），主角技能钮用 hero body 层；进 HUD 同伴行(32)/技能钮(30)/同伴弹窗(44)。零新美术。
+- **标题界面**：铺满背景（**现 = 用户侧 AI 最终 key art `bg/title-bg.jpg`** 1280×720 linear 217KB，v3.3 第五稿验收定稿：斗篷主角+四同伴抱团 vs 马锁狗 Boss+马头骑士，哥特工厂夜景，见 4.19/PROMPTS v3 模板；`npm run bg:import` 导入 linear，程序化 bg:hd / 像素 bg:cocos 仅回退；缺帧回退 T.bgDeep），**「快跑啊大熊」+ 副标题「血汗工厂」**（改名轮）+ **零新美术紧迫特效**（上升火星/红色警报脉冲/标题呼吸，见 4.20）；**居中像素主角预览已删除**；有存档→继续冒险/重新开始(确认)，无存档→开始游戏；另玩法说明/声音开关。`playing` 门控 gameplay，UiKit roots 提到标题之上。**菜单「返回主界面」（F8-a）= persist+playing=false+closeModal+showTitle**。**入口菜单重组（新游戏/继续/设置/工作人员）待下一轮**。
+- **同伴头像**：复用 species 精灵（chaos=brown/强熊=panda/川宝=sun/幻幻=spectacled），主角技能钮用 hero body 层；进 HUD 同伴行(32)/技能钮(30)/同伴弹窗(44)。零新美术。
 - **技能特效**：MapView fx 层 floatText(飘字)/burst(命中环)/lunge(主角前冲) + TowerManager banner(技能名/升级/营救/进层横幅)。combat→burst+伤害飘字+lunge+技能名横幅，hurt/pickup→飘字。全 tween+Graphics，零新美术，色值复用 T 无新色。
 
 **验证门**：127 测试（血汗工厂 86 不变）/ typecheck 干净 / check:cocos ALL PASSED（assets 1704KB = audio 1493 + png 7 + data 16 + code 187）/ build 60.8kb 未变。**纯视图**（core/data/tests 未动）→ 无需 sync:cocos；无新建组件文件 → 无需 assets:cocos；cc.d.ts 桩无需补。check:cocos 更新 2 条断言 + 新增第 9 组 16 条。详见 TECH §10.15、DECISIONS 2026-12-04。
@@ -589,6 +589,52 @@ Chapter {
 **验证门**：128 测试 / typecheck 干净 / check:cocos ALL PASSED（11 组）/ build 60.8kb 未变。纯视图+gate → 无需 sync:cocos / assets:cocos；Color 桩已有。详见 TECH §10.5/§10.24、DECISIONS 2026-12-05。
 
 **下一轮**：另一台电脑 pull + 干净重建 → 真机验跳/≡/同伴可点 + 空心摇杆观感；P2 TowerManager 拆分。
+
+### 4.18 标题高清海报程序化落地轮（2026-12-05，用户「海报不好看/没按设计」驱动，已落地）
+
+**触发**：用户「主页面的海报图片还是不好看 没有按照我之前说的设计 可以把主页背景图设计好了再继续下一步」。原 160×90 像素占位观感差、非 PROMPTS v2 设计。
+
+**路线**：无 AI 出图工具 → 程序化 HD（`tools/export-title-hd.mjs` / `npm run bg:hd`），1280×720，按 PROMPTS v2 构图：左下四同伴推进 vs 右上 crowned Boss（红眼怒眉条纹西装金领带蜂蜜虹吸），对角火花+红警报+烟囱吊灯蜜罐，中央竖带暗色负空间给标题/按钮，图内无字，色板复用 T 零新 hex。read 回读目视迭代 3 轮后 `bg:import` 安装（linear 237KB）。
+
+**可读性教训**：暗剪影贴暗背景=不可读；改 mid-tone 暖棕身体+背光 glow+强轮辉光+脸部才读得出熊；Boss 加怒眉红眼 glow 才显凶。
+
+**包体**：细节增多超 300KB → `png-meta.encodePNG` 改 Paeth 逐行预测+deflate level9 → 236.7KB（画质不变），assets 1883KB/2048KB。
+
+**验证门**：128 测试/typecheck/check:cocos ALL PASSED（11 组，HD linear 分支首次真实 exercised）/build 60.8kb。core/data 未动→无需 sync:cocos。详见 TECH §10.25、DECISIONS 2026-12-05、PROMPTS 台账。
+
+**下一轮**：形象面板 128 组合+弹窗摇杆门控（已获批）；或用户侧 AI 海报替换。
+
+### 4.19 标题海报 v3 方向 + 幻幻换种 + 最终图入库轮（2026-12-05，已落地）
+
+**art direction 改 v3（用户参考图拍板）**：Boss 改**马锁狗**（肌肉獒犬狗头工业家+锁链尖刺挽具+双手红灯笼），旁加**马头骑士守卫**；**主角带斗篷入画**（兜帽遮脸）取代 v2「主角不入画」；四熊用游戏设定同伴；环境改**哥特工业工厂**（左苔石拱墙火把/中央烟囱红黑烟+尖拱窗熔橙+齿轮栈桥工人/右铁平台控制面板吊链大齿轮/雾火星），teal-shadow/orange-highlight 调色。**对游戏内 F1 Boss 设定/文案的连带影响未评估**（原「血汗工厂主」为熊资本家，海报改马锁狗；data/enemies 与 4.2–4.3 可能需同步，待后续）。
+
+**幻幻换种 sloth→spectacled**：原 species id `sloth`=懒熊非树懒，prompt 误写 arboreal sloth 致出图错误；用户「换一种看起来聪明的熊」→ **眼镜熊**（眼周奶油斑似眼镜=聪明相）。data/companions+bears species 改 spectacled（零新美术，精灵已存在），`sloth` 仍保留为主角毛色选项；同伴 id/性格/被动/技能不动。
+
+**同伴身高序**：强熊（熊猫）最高，其余三熊（chaos/川宝/幻幻）等高并肩；幻幻眼镜斑=天然奶油毛斑非真圆眼镜。入 STYLE 四同伴节 + PROMPTS v3 模板。
+
+**prompt 迭代 v3→v3.3（用户逐稿目视诊断）**：v3.1 修五条（中央硬边竖缝→渐变无缝/正向否定句反召唤→全移负向/图表式措辞诱导扁平卡通→自然语言+风格前置/负向 blurry 与雾化矛盾→删/光照未锁夜景→low-key night）；v3.2 左组改紧密抱团+幻幻英文改 Andean bear 避「spectacled」词面反召唤眼镜；v3.3 身高序三重钉（panda 首位+1.2×+三熊头顶同水平线+adult 正向）。**教训**：正向否定句与物种英文词面会反召唤被否定概念；图表式措辞诱导扁平卡通；负向须与正向雾化/景深一致。
+
+**最终图入库**：用户第五稿（v3.3 产物）验收「这张图很不错」定为最终 key art。源 dist/bearsbattle.jpg 1280×720 413.6KB 超包体余量 → Pillow q85 重压 217KB → `bg:import` 落 `title-bg.jpg`（linear），替换程序化 v6 占位。**用户验收覆盖规格偏离**（Boss 长外套/川宝蹲姿/中央偏亮/身高序部分未达/幻幻圆眼镜观感），不再迭代。管线扩展接受 PNG/JPEG（详见 TECH §10.27）。assets 1864KB/2048KB。
+
+**验证门**：128 测试/typecheck/check:cocos ALL PASSED（11 组）/build 60.9kb；data 改动→sync:cocos copied=2；store/icon-144.png 重导出。详见 TECH §10.26/§10.27、DECISIONS、PROMPTS 台账。
+
+**下一轮**：形象面板 128 组合+弹窗摇杆门控（已获批）；微信端那份克隆 pull+干净重建+audit:build+真机验 jpg 首次进产物。
+
+### 4.20 标题改名 + 删预览 + 紧迫特效 + 音乐阴暗化轮（2026-12-05，已落地）
+
+**触发**：用户看标题截图圈除居中像素主角预览「这里可以删掉」，并提「主页面要有紧迫感、音乐要阴暗一些、游戏叫『快跑啊大熊-血汗工厂』」。
+
+**改名**：游戏显示名改 **快跑啊大熊-血汗工厂**。标题界面主标题「快跑啊大熊」54px + 副标题「血汗工厂」20px（question 确认两行排布，弃「网格探索解谜」副标题字样，gate 扫描目标同步改写）。**代码符号/仓名/存档键保留**（crazy_big_bear / TowerManager / core/tower*）。
+
+**删预览**：移除 showTitle 居中 128px 三层像素主角预览（冷静像素脸与阴暗哥特背景调性冲突）；形象自定义预览改由后续形象面板自带（4.9 复用清单不变）。
+
+**紧迫特效（零新美术，question 确认）**：14 颗 3×3 火星（orange/goldHi）自底上升+淡入淡出 repeatForever；全屏 red 警报脉冲 opacity 0→22→0；主标题 opacity 255→210→255 呼吸。全 tween+mkRect 复用 T 零新 hex；`titleFx` 目标列表 + `stopTitleFx()` 在 showTitle 重建/startGame 销毁前 Tween.stopAllByTarget 清理防泄漏。新增 cc 桩 `Tween.repeatForever`（引擎 3.8.8 tween.ts:685 核实）。
+
+**音乐阴暗化**：title loop 由 C 大调 80bpm triangle 明亮主题改 **A 小调（root 57）66bpm sine 长音 + wind 噪声垫 + 无鼓**，TITLE_MELODY 重写为低音区 A3–G4 稀疏小调旋律（i–VI–III–VII 进行）。tests +1 断言阴暗参数。
+
+**验证门**：sync:cocos copied=1（music.ts）；129 测试 / typecheck / check:cocos ALL PASSED（11 组，+4 断言：改名/删预览/紧迫特效/音乐阴暗）/ build 60.8kb。详见 TECH §10.28、DECISIONS。
+
+**下一轮**：形象面板 128 组合+弹窗摇杆门控；微信端干净重建+真机验新标题/音乐/特效。
 
 ## 讨论记录
 

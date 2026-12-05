@@ -1,4 +1,5 @@
 import { join, dirname } from 'path';
+import { rmSync } from 'fs';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { encodePNG, writeImage } from './png-meta.mjs';
 
@@ -137,6 +138,8 @@ for (let y = 0; y < H; y++) {
 
 function main() {
   writeImage(OUT_DIR, 'title-bg', encodePNG(W, H, rgba), W, H);
+  rmSync(join(OUT_DIR, 'title-bg.jpg'), { force: true });
+  rmSync(join(OUT_DIR, 'title-bg.jpg.meta'), { force: true });
   console.log(`  title-bg.png (${W}x${H}, display x8 = 1280x720)`);
   console.log(`\nDone. exported to ${OUT_DIR}`);
 }

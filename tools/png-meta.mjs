@@ -36,28 +36,57 @@ export function encodePNG(width, height, rgba) {
   ihdr[9] = 6;
   ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
 
-  const raw = Buffer.alloc(height * (1 + width * 4));
+  const stride = width * 4;
+  const raw = Buffer.alloc(height * (1 + stride));
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
   for (let y = 0; y < height; y++) {
-    raw[y * (1 + width * 4)] = 0;
-    for (let x = 0; x < width; x++) {
-      const si = (y * width + x) * 4;
-      const di = y * (1 + width * 4) + 1 + x * 4;
-      raw[di] = rgba[si];
-      raw[di + 1] = rgba[si + 1];
-      raw[di + 2] = rgba[si + 2];
-      raw[di + 3] = rgba[si + 3];
+    const row = y * (1 + stride);
+    raw[row] = 4;
+    for (let i = 0; i < stride; i++) {
+      const si = y * stride + i;
+      const a = i >= 4 ? rgba[si - 4] : 0;
+      const b = y > 0 ? rgba[si - stride] : 0;
+      const c = y > 0 && i >= 4 ? rgba[si - stride - 4] : 0;
+      raw[row + 1 + i] = (rgba[si] - paeth(a, b, c)) & 255;
     }
   }
 
   return Buffer.concat([
     sig,
     chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw)),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
-export function imageMeta(uuid, name, w, h, filter = 'nearest') {
+export function imageSize(buf) {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  let isPng = buf.length >= 24;
+  for (let i = 0; isPng && i < 8; i++) if (buf[i] !== sig[i]) isPng = false;
+  if (isPng) return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), ext: 'png' };
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let off = 2;
+    while (off + 9 < buf.length) {
+      if (buf[off] !== 0xff) { off++; continue; }
+      const marker = buf[off + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { w: buf.readUInt16BE(off + 7), h: buf.readUInt16BE(off + 5), ext: 'jpg' };
+      }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { off += 2; continue; }
+      off += 2 + buf.readUInt16BE(off + 2);
+    }
+    throw new Error('JPEG SOF marker not found');
+  }
+  throw new Error('not a PNG or JPEG');
+}
+
+export function imageMeta(uuid, name, w, h, filter = 'nearest', ext = 'png') {
   const hw = w / 2;
   const hh = h / 2;
   return {
@@ -65,7 +94,7 @@ export function imageMeta(uuid, name, w, h, filter = 'nearest') {
     importer: 'image',
     imported: true,
     uuid,
-    files: ['.json', '.png'],
+    files: ['.json', `.${ext}`],
     subMetas: {
       '6c48a': {
         importer: 'texture',
@@ -137,7 +166,7 @@ export function imageMeta(uuid, name, w, h, filter = 'nearest') {
     userData: {
       type: 'sprite-frame',
       fixAlphaTransparencyArtifacts: false,
-      hasAlpha: true,
+      hasAlpha: ext === 'png',
       redirect: `${uuid}@6c48a`,
     },
   };
@@ -153,18 +182,18 @@ export function ensureDirMeta(dir) {
   if (!existsSync(meta)) writeFileSync(meta, JSON.stringify(dirMeta(randomUUID()), null, 2));
 }
 
-export function writeImage(outDir, name, png, w, h, filter = 'nearest') {
+export function writeImage(outDir, name, buf, w, h, filter = 'nearest', ext = 'png') {
   ensureDirMeta(outDir);
-  const pngPath = join(outDir, `${name}.png`);
-  const metaPath = pngPath + '.meta';
-  writeFileSync(pngPath, png);
+  const imgPath = join(outDir, `${name}.${ext}`);
+  const metaPath = imgPath + '.meta';
+  writeFileSync(imgPath, buf);
   let uuid = randomUUID();
   if (existsSync(metaPath)) {
     const old = JSON.parse(readFileSync(metaPath, 'utf8'));
     if (old.uuid) uuid = old.uuid;
   }
-  writeFileSync(metaPath, JSON.stringify(imageMeta(uuid, name, w, h, filter), null, 2));
-  return pngPath;
+  writeFileSync(metaPath, JSON.stringify(imageMeta(uuid, name, w, h, filter, ext), null, 2));
+  return imgPath;
 }
 
 export function rasterize(def, scale = 1) {

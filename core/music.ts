@@ -42,10 +42,10 @@ const REST = -999;
 const ARP_DEGS = [0, 2, 4, 7, 9, 7, 4, 2];
 
 const TITLE_MELODY = [
-  72, 0, 76, 0, 79, 0, 76, 0, 72, 0, 74, 0, 76, 0, 0, 0,
-  74, 0, 77, 0, 81, 0, 77, 0, 74, 0, 72, 0, 71, 0, 0, 0,
-  72, 0, 76, 0, 79, 0, 84, 0, 81, 0, 79, 0, 76, 0, 0, 0,
-  77, 0, 76, 0, 74, 0, 72, 0, 72, 0, 0, 0, 0, 0, 0, 0,
+  57, 0, 0, 0, 60, 0, 0, 0, 64, 0, 0, 0, 60, 0, 0, 0,
+  65, 0, 0, 0, 64, 0, 0, 0, 62, 0, 0, 0, 59, 0, 0, 0,
+  57, 0, 0, 0, 60, 0, 0, 0, 64, 0, 0, 0, 67, 0, 0, 0,
+  65, 0, 0, 0, 64, 0, 0, 0, 57, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 export const LOOPS: Record<string, LoopSpec> = {
@@ -60,7 +60,7 @@ export const LOOPS: Record<string, LoopSpec> = {
   hive: { id: 'hive', root: 64, scale: PHRYGIAN, bpm: 120, lead: 'square', density: 0.9, long: false, ornament: false, arp: true, pad: 'none', drums: 'full', prog: [0, 1, 5, 1], seed: 909 },
   golden: { id: 'golden', root: 72, scale: MAJOR, bpm: 112, lead: 'sine', density: 0.6, long: false, ornament: false, arp: false, pad: 'none', drums: 'light', prog: [0, 4, 5, 3], seed: 1010 },
   boss: { id: 'boss', root: 69, scale: MINOR, bpm: 150, lead: 'square', density: 0.8, long: false, ornament: false, arp: false, pad: 'none', drums: 'full', prog: [0, 5, 2, 6], seed: 1111 },
-  title: { id: 'title', root: 60, scale: MAJOR, bpm: 80, lead: 'triangle', density: 0.6, long: false, ornament: false, arp: false, pad: 'none', drums: 'light', prog: [0, 4, 5, 3], seed: 1212 },
+  title: { id: 'title', root: 57, scale: MINOR, bpm: 66, lead: 'sine', density: 0.4, long: true, ornament: false, arp: false, pad: 'wind', drums: 'none', prog: [0, 5, 2, 6], seed: 1212 },
 };
 
 function degToMidi(root: number, scale: number[], deg: number): number {
