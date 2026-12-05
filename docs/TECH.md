@@ -414,7 +414,7 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 ### 10.4 输入（动态摇杆轮重写：`view/MoveInput.ts`，左半屏浮现摇杆 + 键盘，去点按）
 
 `init(onDir: (d: Dir) => boolean, joyParent: Node)` 注册全局 `input.on` 五事件（KEY_DOWN + TOUCH_START/MOVE/END/CANCEL），`onDestroy` 全部 off。**全部走全局 input（不用 node 级 TOUCH_START），不收 map/onTap 参数**（动态摇杆轮，见 §10.23）：
-- **动态摇杆（默认隐藏，左半屏指尖浮现）**：`buildJoystick(joyParent)` 建 base（160×160，Graphics 圆 r70，fill `T.bgCard`/stroke `T.gold`）+ knob 子节点（56×56，Graphics 圆 r26，fill `T.woodBtn`/stroke `T.goldHi`），**初始 `base.active=false`（隐藏）**。`onTouchStart` 用 `localOf(e)`（`getUILocation` → `convertToNodeSpaceAR`）判 **`local.x < 0` → 左半屏**（mapView 居中，mv-local x<0 ⟺ 设计坐标 x<640）：`joyBase.setPosition(local.x, local.y)` 移到指尖、`active=true`、按 `joyOpacity`（默认 0.9）设 UIOpacity、记 `joyTouchId=e.getID()`、`held=true`、清 curDir/acc/repeatPaused → `applyJoy(0,0)`（knob 居中，**按下不动，须拖拽过死区才走**）。**右半屏（local.x≥0）直接 return，不浮现**。base 是 mv 末子节点 → 渲染在地图之上。
+- **动态摇杆（默认隐藏，左半屏指尖浮现，空心细描边）**：`buildJoystick(joyParent)` 建 base（160×160，Graphics 圆 r70，**lineWidth 2 只描边 `T.textHi` 不填充**）+ knob 子节点（56×56，Graphics 圆 r26，**lineWidth 2 描边 `T.textHi` + 微填充 `new Color(textHi.r,g,b,40)`**），**初始 `base.active=false`（隐藏）**。空心细环风格（用户参考图：细白环 + 细环微填充 knob），不再实心圆盘挡视野（胶囊安全区轮，见 §10.24）。`onTouchStart` 用 `localOf(e)`（`getUILocation` → `convertToNodeSpaceAR`）判 **`local.x < 0` → 左半屏**（mapView 居中，mv-local x<0 ⟺ 设计坐标 x<640）：`joyBase.setPosition(local.x, local.y)` 移到指尖、`active=true`、按 `joyOpacity`（默认 0.9）设 UIOpacity、记 `joyTouchId=e.getID()`、`held=true`、清 curDir/acc/repeatPaused → `applyJoy(0,0)`（knob 居中，**按下不动，须拖拽过死区才走**）。**右半屏（local.x≥0）直接 return，不浮现**。base 是 mv 末子节点 → 渲染在地图之上。
 - **全局 input + 单触摸 ID 跟踪（保留固定摇杆轮的根因修复）**：旧 F 轮 node 级 TOUCH_START + 全局 MOVE/END 混合致「拖不住、单击跳位」；现全部全局 `input.on`，`onTouchMove` 仅 `held && e.getID()===joyTouchId` 才喂 `applyJoy(local - joyBase.position)`（joyBase.position 即浮现点）；`onTouchEnd/Cancel` ID 匹配才 `releaseJoy`。**显式左半屏命中 + ID 跟踪绕开节点传播与吞触摸**。
 - **`applyJoy(v)`**：`dist ≤ JOY_DEAD(12)` → knob 归零 + `curDir=null`，否则 knob 夹到 `JOY_R(56)`、取主轴方向，**换向时立即 `onDir` 一次**并重置 acc/repeatPaused。
 - **摇杆自动连走 `update(dt)`**：`held && curDir && !repeatPaused` 时累加 acc，`while (acc >= JOY_INTERVAL(0.18))` 发 `onDir`；**`onDir` 返回 `moved:boolean`，被挡（`!moved`）即 `repeatPaused=true; break`**（否则每 0.18s 弹一次 toast 刷屏），换向或松手清除。
@@ -437,18 +437,20 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 | mapView | **1232×616** | **(0,MAP_Y=-48)** | 挂 MapView + MoveInput，视口 22×11 格 @CELL 56（F6），上下各 4px 黑边，完全不被遮挡 |
 | topBar | **1280×96** | **(0,312)** | 底 `T.ink` + **row1 整行 `T.bgPanel` 绿面板**（1280×48 @bar y=+24，F5 色块区分，**无画线**）；row2 纯黑（`TOP_H=96`，双行各 48） |
 | ├ floorLb | w170 | (-555,+24) | 15px goldHi bold 左对齐，楼层 |
-| ├ goalLb | w280 | (370,+24) | 12px green 左对齐，楼层目标 |
-| ├ skipBtn | 40×40 | (556,+24) | 16px「跳」，**仅 `floor.tutorial` 时 active** |
-| ├ menuBtn | 40×40 | (604,+24) | 22px「≡」→ showMenu |
+| ├ goalLb | w190 | (140,+24) | 12px green 左对齐，楼层目标（胶囊安全区轮收窄左移） |
+| ├ skipBtn | 40×40 | (CAPSULE_SAFE_X-78=362,+24) | 16px「跳」，**仅 `floor.tutorial` 时 active** |
+| ├ menuBtn | 40×40 | (CAPSULE_SAFE_X-30=410,+24) | 22px「≡」→ showMenu |
 | ├ nameLb | w160 | (-540,-24) | 15px goldHi bold，主角名 |
 | ├ statLb | w170 | (-360,-24) | 13px text，Lv/攻/防 |
 | ├ hpBar+hpLb | 150×14 | (-180,-24) | 填充 `T.green` + 11px 数值叠条上 |
 | ├ qiBar+qiLb | 110×10 | (-30,-24) | 填充 `T.blue` + 10px 数值叠条上 |
-| ├ cardLb | w160 | (330,-24) | 12px textDim，门禁卡 |
-| └ companionRow | **140×40** | **(570,-24)** | 已收集同伴 **30px 头像间距 6** 居中（F3 收进右列）；**空时不显示** |
+| ├ cardLb | w160 | (120,-24) | 12px textDim，门禁卡（胶囊安全区轮左移） |
+| └ companionRow | **140×40** | **(CAPSULE_SAFE_X-80=360,-24)** | 已收集同伴 **30px 头像间距 6** 居中；**空时不显示** |
 | msgLb | w1000 | **(0,-336) root 层** | 13px textHi wrap 左对齐 **outline 2 无底**，事件末 **3 行**，`showMsg` 2s 后 0.4s 淡出 |
 | banner | — | (0,210) root 层 | 26px bold outline3 横幅（技能名/升级/营救/进层），tween 淡入淡出 |
-| 动态摇杆 | base r70 / knob r26（160×160） | 默认隐藏，左半屏指尖浮现（map 末子节点） | 按住左半屏浮现、拖拽连走、松手即藏，透明度默认 0.9，见 §10.4 |
+| 动态摇杆 | base r70 / knob r26（160×160） | 默认隐藏，左半屏指尖浮现（map 末子节点） | 按住左半屏浮现、拖拽连走、松手即藏，**空心细描边环**，透明度默认 0.9，见 §10.4 |
+
+**微信胶囊安全区（胶囊安全区轮，见 §10.24）**：微信原生胶囊按钮（••• ◉）固定占屏幕右上角，SHOW_ALL 换算到 bar 局部约 **x≥440、y -20..+42**（小屏机型胶囊更宽，故预留到 440）。`const CAPSULE_SAFE_X = 440`，**右簇（menuBtn/skipBtn/companionRow）全部用 `CAPSULE_SAFE_X - offset` 定位**（-30/-78/-80），goalLb 收窄 w190@140、cardLb 左移 @120，使 row1/row2 右缘 ≤430 < 440，胶囊不再盖住可点按钮与同伴头像。gate 第 9 组钉住 CAPSULE_SAFE_X 与三个 offset。
 
 **HP/气力条实现 `mkBar(parent,w,h,x,y,fill)`**：底 `mkRect(w,h,x,y,T.ink)`；填充 `mkRect(w,h,x-w/2,y,fill)` 后设 `UITransform.anchorX=0`；`set(r)` 调 `setContentSize(clamp01(r)*w, h)` → 从左向右增长。**无需 Graphics**。
 
@@ -855,4 +857,23 @@ y/b/r 门禁卡(黄/蓝/红)   E 装备
 **有意偏离**：① 固定摇杆（§10.22）改回动态浮现（用户「非常挡视野」；固定常驻遮挡地图，动态只在按住时出现）；② **保留固定摇杆轮的全局 input + 单 ID 根因修复**（动态浮现不等于回到旧 F 轮的 node 级混合，拖拽可靠性不回退）；③ 透明度默认 0.6→0.9 属 core 改动（用户要 90%，保留菜单可调）；④ §10.22/§4.15 固定摇杆轮历史记录不改写，由本节取代。
 
 **下一轮**：① **微信构建管线干净重建**（用户那份克隆 `git pull` 到最新 commit → Cocos 删 `build/wechatgame` + 清 `library/`、`temp/` 缓存强制重导入 → 构建面板填**真实 AppID** → 重新构建 → DevTools 打开**新目录 `build/wechatgame`**（非 -001）→ `npm run audit:build` → grep 产物 `assets/main/index.js` 含新代码标记如 `joyTouchId`/`local.x` 确认非旧脚本）；② DevTools/真机验动态摇杆：左半屏按住浮现、拖拽连走、松手消失、90% 透明度手感；③ 常量 JOY_R 56/JOY_DEAD 12/JOY_INTERVAL 0.18/默认透明度 0.9 待真机微调；④ P2 TowerManager 拆分（802 行）。
+
+### 10.24 胶囊安全区 + 空心描边摇杆轮（2026-12-05，用户截图红圈驱动，已落地）
+
+**触发**：用户真机/DevTools 截图红圈框住顶黑边右上——「这里严重挡住了 没办法操作,摇杆透明度不够,可以设计成 [参考图] 这种样子」。参考图为**空心细描边环**摇杆（细白外环 + 细环微填充 knob）。
+
+**诊断（关键）**：红圈里的「••• ◉」深色胶囊**不是摇杆**，是**微信原生胶囊按钮**（更多/关闭），固定占屏幕右上角，盖住了顶黑边 row1 的「跳」「≡」与 row2 同伴头像 → 点不到。摇杆是另一回事（按住左半屏才浮现，截图无触摸故未显示）。摇杆「透明度不够」实为**实心填充圆盘**（base fill bgCard + knob fill woodBtn）显得不透，非 UIOpacity 数值问题。
+
+**question 锁定两决策**：① 胶囊让位 = **「右簇左移留安全区」**（静态预留，否掉「动态读 wx.getMenuButtonBoundingClientRect」与「跳/≡ 改地图浮层」）；② 摇杆样式 = **「空心细描边环」**（base 只描边不填充、knob 细环+微填充，默认透明度 0.9 不变；否掉「降默认 0.5」与「保持实心只降透明度」）。
+
+**落地（纯视图 + gate）**：
+- `TowerManager`：新增 `const CAPSULE_SAFE_X = 440`（bar 局部，胶囊安全区左界；小屏机型胶囊换算更宽故预留到 440）。menuBtn `CAPSULE_SAFE_X-30`(=410)、skipBtn `CAPSULE_SAFE_X-78`(=362)、companionRow `CAPSULE_SAFE_X-80`(=360)；goalLb w280@370→**w190@140**、cardLb @330→**@120**。row1/row2 右缘 ≤430 < 440，胶囊区（x≥440）两行全空。
+- `MoveInput.buildJoystick`：base `lineWidth 3→2`、**删 fill**（只 `strokeColor T.textHi` + `circle r70` + `stroke()`）；knob `lineWidth 3→2`、`strokeColor T.textHi`、`fillColor = new Color(textHi.r,g,b,40)`（微填充）+ `circle r26` + fill+stroke。新增 `Color` import（cc.d.ts 桩已有 r/g/b/a 构造，无需补）。空心细环不再实心挡视野。
+- gate 第 9 组：`:464` cardLb/companionRow 坐标改新值 + **新增 2 条**（CAPSULE_SAFE_X=440 与三 offset、goalLb w190@140）；`:495` menuBtn/skipBtn 改 CAPSULE_SAFE_X 表达式；**新增 2 条**摇杆描边（base `\bg\.fill\(\)` 反向断言无实心 + `g.circle(0,0,70);g.stroke()`、knob `new Color(...,40)` 微填充 + lineWidth 2）。只增不减。
+
+**验证门全绿**：**128 测试** / typecheck 干净 / check:cocos **ALL CHECKS PASSED**（11 组，含桩 typecheck，新增 4 条断言全 ok）/ build **60.8kb 未变**。纯视图 + gate（core/data 未动）→ 无需 sync:cocos；无新建组件 → 无需 assets:cocos；Color 桩已有 → cc.d.ts 无需补；preview 冻结未动。
+
+**有意偏离**：① 胶囊安全区用**静态预留 440** 而非动态读 wx 矩形（简单稳定、无平台耦合；代价是极宽胶囊机型仍可能略碰，440 已按小屏估算留余量）；② 摇杆默认透明度保持 0.9（空心描边本身已很透，无需再降）；③ 右簇左移后 row1 中段（-470..140）留空较多，为胶囊让位的必要代价。
+
+**下一轮**：用户另一台电脑 pull 最新 commit → 干净重建（§10.23 步骤）→ DevTools/真机验：跳/≡/同伴不再被胶囊盖、可点；摇杆空心细环观感；P2 TowerManager 拆分。
 

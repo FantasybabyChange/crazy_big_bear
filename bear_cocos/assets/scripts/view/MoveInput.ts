@@ -1,5 +1,6 @@
 import {
   _decorator,
+  Color,
   Component,
   EventKeyboard,
   EventTouch,
@@ -80,17 +81,16 @@ export class MoveInput extends Component {
   private buildJoystick(parent: Node): void {
     const base = mkNode('joystick', parent, 160, 160, 0, 0);
     const g = base.addComponent(Graphics);
-    g.lineWidth = 3;
-    g.fillColor = hex(T.bgCard);
-    g.strokeColor = hex(T.gold);
+    g.lineWidth = 2;
+    g.strokeColor = hex(T.textHi);
     g.circle(0, 0, 70);
-    g.fill();
     g.stroke();
     const knob = mkNode('knob', base, 56, 56, 0, 0);
     const kg = knob.addComponent(Graphics);
-    kg.lineWidth = 3;
-    kg.fillColor = hex(T.woodBtn);
-    kg.strokeColor = hex(T.goldHi);
+    kg.lineWidth = 2;
+    const kc = hex(T.textHi);
+    kg.fillColor = new Color(kc.r, kc.g, kc.b, 40);
+    kg.strokeColor = hex(T.textHi);
     kg.circle(0, 0, 26);
     kg.fill();
     kg.stroke();

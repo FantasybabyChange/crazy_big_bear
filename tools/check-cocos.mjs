@@ -461,7 +461,9 @@ console.log('9. layout F2: two-row top HUD band, dynamic joystick, in-band icons
 check(/const TOP_H = 96/.test(tm) && /const MAP_Y = -48/.test(tm), 'two-row top HUD band 96px, map centre MAP_Y=-48 (720-96=624, map 616 centred with 4px gaps)');
 check(/mkNode\('topBar', root, 1280, TOP_H, 0, 312\)/.test(tm), 'topBar spans full width at the top edge (HUD lives in the black band, not over the map)');
 check(/mkLabel\(bar, '', 15, T\.goldHi, -555, 24/.test(tm) && /mkLabel\(bar, '', 15, T\.goldHi, -540, -24/.test(tm), 'row1 holds floor label, row2 holds the hero stat block on the left');
-check(/mkLabel\(bar, '', 12, T\.textDim, 330, -24/.test(tm) && /mkNode\('companions', bar, 140, 40, 570, -24\)/.test(tm), 'keycards stay left of the divider, companion portraits sit in the right icon column');
+check(/mkLabel\(bar, '', 12, T\.textDim, 120, -24/.test(tm) && /mkNode\('companions', bar, 140, 40, CAPSULE_SAFE_X - 80, -24\)/.test(tm), 'keycards stay left of the divider, companion portraits sit left of the capsule safe zone');
+check(/const CAPSULE_SAFE_X = 440/.test(tm) && /CAPSULE_SAFE_X - 30/.test(tm) && /CAPSULE_SAFE_X - 78/.test(tm) && /CAPSULE_SAFE_X - 80/.test(tm), 'right HUD cluster (menu/skip/companions) is offset left of the WeChat capsule safe zone so the native capsule never covers tappable buttons');
+check(/mkLabel\(bar, '', 12, T\.green, 140, 24, \{ w: 190/.test(tm), 'goal label narrowed and shifted left so row1 right ends before the capsule safe zone');
 check(/mkRect\(bar, 1280, TOP_H, 0, 0, T\.ink, 'bg'\)/.test(tm) && /mkRect\(bar, 1280, TOP_H \/ 2, 0, TOP_H \/ 4, T\.bgPanel, 'row1bg'\)/.test(tm), 'row1 (floor/goal/menu row) uses the green panel colour, row2 stays pure black (F5)');
 check(!/T\.gold, 'edge'/.test(tm) && !/T\.gold, 'divider'/.test(tm), 'no drawn divider lines: rows are separated by colour blocks only (F5)');
 const bgPng = join(RES, 'bg', 'title-bg.png');
@@ -478,6 +480,8 @@ check(!/PANEL_W|MAP_X|mkNode\('panel'/.test(tm), 'left panel removed (layout F i
 check(/private buildJoystick/.test(miSrc) && /TOUCH_MOVE/.test(miSrc) && /JOY_INTERVAL/.test(miSrc), 'MoveInput builds a virtual joystick with touch-move tracking and auto-repeat');
 check(/joyBase\.setPosition/.test(miSrc) && /joyBase\.active = true/.test(miSrc) && /joyBase\.active = false/.test(miSrc) && !/joyCX|joyCY|JOY_MARGIN/.test(miSrc), 'dynamic joystick: hidden by default, spawns at fingertip on press (setPosition + active=true), hides on release (active=false), no fixed centre');
 check(/local\.x >= 0/.test(miSrc), 'joystick only spawns on the left half of the map (local.x < 0); right-half presses are ignored');
+check(/\bg\.lineWidth = 2/.test(miSrc) && /g\.circle\(0, 0, 70\);\s*g\.stroke\(\);/.test(miSrc) && !/\bg\.fill\(\)/.test(miSrc), 'joystick base is an outline-only thin ring (no solid fill) so it never blocks the map view');
+check(/kg\.lineWidth = 2/.test(miSrc) && /kg\.fillColor = new Color\(kc\.r, kc\.g, kc\.b, 40\)/.test(miSrc) && /kg\.stroke\(\)/.test(miSrc), 'joystick knob is a thin ring with a faint translucent fill (minimal outline style, not a solid disc)');
 check(/setJoyOpacity/.test(miSrc) && /setActive/.test(miSrc), 'joystick opacity is configurable and input is gated by the playing state');
 check(/!this\.active \|\| this\.held/.test(miSrc) && /joyTouchId/.test(miSrc) && /getID\(\)/.test(miSrc) && /input\.on\(Input\.EventType\.TOUCH_START/.test(miSrc), 'spawn gated by playing + not-already-held, uses global input touch events and tracks one touch id so drag never leaks to other fingers');
 check(/update\(dt: number\)/.test(miSrc) && /repeatPaused/.test(miSrc), 'joystick auto-repeat runs in update and pauses when a step is blocked (no toast spam)');
@@ -492,7 +496,7 @@ check(/private banner\(text: string, color: string\)/.test(tm) && /this\.map\.bu
 check(/private playEvents\(events: TowerEvent\[\], use: TowerSkillDef\[\]\)/.test(tm) && /use\.map\(\(s\) => s\.name\)\.join/.test(tm), 'playEvents receives the used skills and banners their names');
 check(/按住左半屏浮现摇杆拖动连走/.test(tm), 'help copy describes the dynamic left-half spawn joystick control scheme');
 check(/private showMsg\(text: string\)/.test(tm) && /Tween\.stopAllByTarget\(this\.msgO\)/.test(tm), 'event feed floats on the map bottom row and fades out (no permanent text over the play area)');
-check(/mkButton\(bar, '≡', 40, 40, 604, 24/.test(tm) && /mkButton\(bar, '跳', 40, 40, 556, 24/.test(tm), 'menu and skip shrink to 40x40 icons in HUD row1 far right');
+check(/mkButton\(bar, '≡', 40, 40, CAPSULE_SAFE_X - 30, 24/.test(tm) && /mkButton\(bar, '跳', 40, 40, CAPSULE_SAFE_X - 78, 24/.test(tm), 'menu and skip shrink to 40x40 icons in HUD row1, left of the capsule safe zone');
 check(/joystickOpacity: Math\.max\(0\.1, Math\.min\(1, num\(d\.joystickOpacity, 0\.9\)\)\)/.test(saveSrc), 'parseSave clamps joystickOpacity to 0.1..1 with 0.9 default');
 check(/摇杆透明度/.test(tm) && /setJoyOpacity\(v\)/.test(tm), 'menu popup exposes joystick opacity presets');
 check(/返回主界面/.test(tm) && /this\.playing = false; this\.ui\.closeModal\(\); this\.showTitle\(\)/.test(tm), 'menu can return to the title screen (persist + playing=false + closeModal + showTitle)');

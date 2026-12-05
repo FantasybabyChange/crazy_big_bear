@@ -65,6 +65,7 @@ const LEFT = HorizontalTextAlignment.LEFT;
 
 const TOP_H = 96;
 const MAP_Y = -48;
+const CAPSULE_SAFE_X = 440;
 
 const COMBAT_BLOCK_TEXT: Record<string, string> = {
   noDamage: '攻击不破防',
@@ -168,10 +169,10 @@ export class TowerManager extends Component {
     mkRect(bar, 1280, TOP_H / 2, 0, TOP_H / 4, T.bgPanel, 'row1bg');
 
     this.floorLb = mkLabel(bar, '', 15, T.goldHi, -555, 24, { w: 170, bold: true, align: LEFT });
-    this.goalLb = mkLabel(bar, '', 12, T.green, 370, 24, { w: 280, align: LEFT });
-    this.menuBtn = mkButton(bar, '≡', 40, 40, 604, 24, { size: 22 });
+    this.goalLb = mkLabel(bar, '', 12, T.green, 140, 24, { w: 190, align: LEFT });
+    this.menuBtn = mkButton(bar, '≡', 40, 40, CAPSULE_SAFE_X - 30, 24, { size: 22 });
     onBtn(this.menuBtn, () => this.showMenu());
-    this.skipBtn = mkButton(bar, '跳', 40, 40, 556, 24, { size: 16 });
+    this.skipBtn = mkButton(bar, '跳', 40, 40, CAPSULE_SAFE_X - 78, 24, { size: 16 });
     onBtn(this.skipBtn, () => this.doSkipTutorial());
     this.skipBtn.node.active = false;
 
@@ -181,8 +182,8 @@ export class TowerManager extends Component {
     this.hpLb = mkLabel(bar, '', 11, T.textHi, -180, -24, { w: 150 });
     this.qiBar = this.mkBar(bar, 110, 10, -30, -24, T.blue);
     this.qiLb = mkLabel(bar, '', 10, T.textHi, -30, -24, { w: 110 });
-    this.cardLb = mkLabel(bar, '', 12, T.textDim, 330, -24, { w: 160 });
-    this.companionRow = mkNode('companions', bar, 140, 40, 570, -24);
+    this.cardLb = mkLabel(bar, '', 12, T.textDim, 120, -24, { w: 160 });
+    this.companionRow = mkNode('companions', bar, 140, 40, CAPSULE_SAFE_X - 80, -24);
 
     this.moveInput.init((d) => this.doMove(d), mv);
 
